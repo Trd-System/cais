@@ -70,7 +70,7 @@ const (
 	MethodDatabases        = "db.list"
 	MethodAppDBLink        = "app.db.link"   // params: appDBParams
 	MethodAppDBUnlink      = "app.db.unlink" // params: appDBParams
-	MethodBucketCreate     = "bucket.create" // params: bucketParams
+	MethodBucketCreate     = "bucket.create" // params: core.BucketRequest
 	MethodBuckets          = "bucket.list"
 	MethodBucketDelete     = "bucket.delete"     // params: bucketParams
 	MethodDatabaseDelete   = "db.delete"         // params: appDBParams (sem app)

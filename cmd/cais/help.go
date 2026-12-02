@@ -355,16 +355,26 @@ Flags:
   -yes   nao pede confirmacao`},
 	}},
 	{title: "Buckets (no Garage da infra):", group: "bucket", cmds: []command{
-		{name: "bucket create", usage: "bucket create <nome>", short: "bucket e uma chave so dele (guardada no cais)", long: `
+		{name: "bucket create", usage: "bucket create <nome> [-import]", short: "bucket e uma chave so dele (guardada no cais)", long: `
 Cria o bucket (privado) e uma chave com leitura, escrita e dono so nele. A
 chave fica guardada no cais e chega no app pelas variaveis ao ligar o bucket
 (cais app bucket). Nome: 3 a 63 letras minusculas, numeros e -.
 
+Com -import, o bucket nasce com os arquivos de um bucket de outro S3 (pede
+o endereco sem eco: https://chave:segredo@host:porta/bucket, com
+?region=... se a origem tiver regiao propria). Origem que e um container
+desta VPS: o nome dele e a porta interna (http://meu-minio-1:9000/fotos).
+Se a copia falha, o bucket novo e apagado.
+
 Os arquivos dos buckets nao entram no backup do cais (so os databases e o
 estado do cais entram).
 
+Flags:
+  -import   copia os arquivos de um bucket de outro S3 (pede o endereco)
+
 Exemplos:
   cais bucket create portal-fotos
+  cais bucket create sinalronda -import
   cais app bucket portal portal-fotos     # liga ao app`},
 		{name: "bucket list", usage: "bucket list", short: "buckets criados pelo cais: variaveis, espaco e app"},
 		{name: "bucket delete", usage: "bucket delete <nome> [-yes]", short: "apaga o bucket (vazio) e a chave (nao pode estar ligado a app)", long: `

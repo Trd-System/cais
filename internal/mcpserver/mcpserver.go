@@ -431,7 +431,7 @@ func (t tools) registerData(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "bucket_create", Annotations: action(),
 		Description: "Cria um bucket privado no Garage e uma chave so dele. A chave fica no cais; o app recebe ao ligar com app_link_bucket."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketArgs) (*mcp.CallToolResult, core.BucketInfo, error) {
-			info, err := t.api.CreateBucket(ctx, in.Name)
+			info, err := t.api.CreateBucket(ctx, core.BucketRequest{Name: in.Name})
 			return nil, info, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_link_bucket", Annotations: idempotent(),

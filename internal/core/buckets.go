@@ -31,6 +31,21 @@ type BucketInfo struct {
 	// Size e o espaco ocupado, como o Garage escreve; vazio se ele nao
 	// respondeu.
 	Size string `json:"size,omitempty"`
+	// Imported e a origem (sem o segredo) quando o bucket veio de uma
+	// importacao; ImportedFiles e ImportedBytes, o que foi copiado.
+	Imported      string `json:"imported,omitempty"`
+	ImportedFiles int64  `json:"imported_files,omitempty"`
+	ImportedBytes int64  `json:"imported_bytes,omitempty"`
+}
+
+// BucketRequest e o pedido de um bucket novo.
+type BucketRequest struct {
+	// Name e o nome do bucket (minusculas, numeros e -).
+	Name string `json:"name"`
+	// Source e o bucket de outro S3 pra copiar
+	// (https://chave:segredo@host:porta/bucket); vazio cria o bucket vazio.
+	// Tem o segredo da origem: nunca vai pra log nem pro estado.
+	Source string `json:"source,omitempty"`
 }
 
 // a chave de cada bucket fica em dois secrets centrais:
@@ -64,11 +79,21 @@ func (c *Core) bucketCredentials(name string) (string, string, error) {
 }
 
 // CreateBucket cria o bucket no Garage e uma chave so dele. Nome que ja
-// existe e recusado.
-func (c *Core) CreateBucket(ctx context.Context, name string) (BucketInfo, error) {
-	name = strings.TrimSpace(name)
+// existe e recusado. Com req.Source, copia os arquivos do bucket de origem
+// pro novo; se a copia falha, o bucket novo e apagado (nada fica pela
+// metade).
+func (c *Core) CreateBucket(ctx context.Context, req BucketRequest) (BucketInfo, error) {
+	name := strings.TrimSpace(req.Name)
 	if err := buckets.CheckName(name); err != nil {
 		return BucketInfo{}, err
+	}
+	var src *buckets.Source
+	if strings.TrimSpace(req.Source) != "" {
+		s, err := buckets.ParseSource(req.Source)
+		if err != nil {
+			return BucketInfo{}, err
+		}
+		src = &s
 	}
 	cfg, err := config.Load(c.deps.ConfigPath)
 	if err != nil {
@@ -96,11 +121,24 @@ func (c *Core) CreateBucket(ctx context.Context, name string) (BucketInfo, error
 	if err := store.Put(secretName, []byte(key.Secret)); err != nil {
 		return BucketInfo{}, fmt.Errorf("bucket criado, mas a chave nao foi guardada: %w", err)
 	}
+	info := bucketInfo(name)
+	if src != nil {
+		files, n, err := c.importBucket(ctx, name, key, *src)
+		if err != nil {
+			// o bucket novo fica pela metade: melhor nao existir
+			if derr := c.dropImportedBucket(context.WithoutCancel(ctx), name, key); derr != nil {
+				err = fmt.Errorf("%w\n\n(e o bucket %s, que ficou pela metade, nao foi apagado: %v)", err, name, derr)
+			}
+			_ = store.Delete(secretName)
+			return BucketInfo{}, err
+		}
+		info.Imported, info.ImportedFiles, info.ImportedBytes = src.String(), files, n
+	}
 	// o key_id por ultimo: e ele que marca o bucket como criado pelo cais
 	if err := store.Put(idName, []byte(key.ID)); err != nil {
 		return BucketInfo{}, fmt.Errorf("bucket criado, mas a chave nao foi guardada: %w", err)
 	}
-	return bucketInfo(name), nil
+	return info, nil
 }
 
 // DeleteBucket apaga o bucket, a chave dele e a credencial guardada. O

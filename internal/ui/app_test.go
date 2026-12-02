@@ -770,7 +770,7 @@ func TestInfraExcluirBancoEBucket(t *testing.T) {
 	setupDone(t, c, "proxy", "postgres", "garage")
 	ctx := context.Background()
 	c.CreateDatabase(ctx, core.DatabaseRequest{Engine: "postgres", Name: "loja"})
-	c.CreateBucket(ctx, "loja-fotos")
+	c.CreateBucket(ctx, core.BucketRequest{Name: "loja-fotos"})
 	m := open(t, c)
 	click(t, m, "tab:Infra")
 	click(t, m, "stack:postgres")

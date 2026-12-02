@@ -532,7 +532,7 @@ func TestAppsBucketLigado(t *testing.T) {
 	ctx := context.Background()
 	c := m.api.(*core.Core)
 	m.api.CreateApp(ctx, apps.App{Name: "loja", Repo: "trdSystemDev/loja"})
-	if _, err := c.CreateBucket(ctx, "loja-fotos"); err != nil {
+	if _, err := c.CreateBucket(ctx, core.BucketRequest{Name: "loja-fotos"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, m, "sem deploy")
@@ -559,7 +559,7 @@ func TestAppsListaDeLigarAtualiza(t *testing.T) {
 	waitFor(t, m, "nenhum bucket criado")
 
 	// criado na Infra: volta pra aba Apps
-	if _, err := c.CreateBucket(ctx, "loja-fotos"); err != nil {
+	if _, err := c.CreateBucket(ctx, core.BucketRequest{Name: "loja-fotos"}); err != nil {
 		t.Fatal(err)
 	}
 	click(t, m, "tab:Infra")

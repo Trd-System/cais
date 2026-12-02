@@ -175,8 +175,9 @@ type API interface {
 	// DeleteDatabase apaga o database, o usuario e a senha guardada; recusa
 	// se algum app ainda usa o database.
 	DeleteDatabase(ctx context.Context, engine, name string) error
-	// CreateBucket cria um bucket no Garage e uma chave so dele.
-	CreateBucket(ctx context.Context, name string) (BucketInfo, error)
+	// CreateBucket cria um bucket no Garage e uma chave so dele; com
+	// req.Source, copia pra ele os arquivos de um bucket de outro S3.
+	CreateBucket(ctx context.Context, req BucketRequest) (BucketInfo, error)
 	// DeleteBucket apaga o bucket (vazio) e a chave dele; recusa se algum
 	// app ainda usa o bucket.
 	DeleteBucket(ctx context.Context, name string) error

@@ -17,6 +17,7 @@ func (e *cli) runBucket(args []string) error {
 	sub, args := subcommand(args)
 	fs, socket := e.newFlags("bucket " + sub)
 	yes := fs.Bool("yes", false, "delete: nao pede confirmacao")
+	imp := fs.Bool("import", false, "create: copia os arquivos de um bucket de outro S3 (pede o endereco)")
 	pos, err := e.parseInterspersed(fs, args)
 	if err != nil {
 		return err
@@ -34,13 +35,30 @@ func (e *cli) runBucket(args []string) error {
 	switch sub {
 	case "create":
 		if len(pos) != 1 {
-			return errors.New("uso: cais bucket create <nome>")
+			return errors.New("uso: cais bucket create <nome> [-import]")
 		}
-		info, err := c.CreateBucket(ctx, pos[0])
+		req := core.BucketRequest{Name: pos[0]}
+		var info core.BucketInfo
+		if *imp {
+			// o endereco tem o segredo da origem: nunca por argumento
+			if req.Source, err = e.readSecret("Bucket de origem (https://chave:segredo@host:porta/bucket): "); err != nil {
+				return err
+			}
+			if req.Source == "" {
+				return errors.New("endereco de origem vazio")
+			}
+			info, err = e.createBucketImporting(ctx, c, req)
+		} else {
+			info, err = c.CreateBucket(ctx, req)
+		}
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(e.out, "Bucket %s criado (endpoint %s, regiao %s, path-style, rede %s).\n", info.Name, info.Endpoint, info.Region, info.Network)
+		if info.Imported != "" {
+			fmt.Fprintf(e.out, "Bucket %s criado com os arquivos de %s (%d arquivos, %s).\n", info.Name, info.Imported, info.ImportedFiles, databases.HumanSize(info.ImportedBytes))
+		} else {
+			fmt.Fprintf(e.out, "Bucket %s criado (endpoint %s, regiao %s, path-style, rede %s).\n", info.Name, info.Endpoint, info.Region, info.Network)
+		}
 		fmt.Fprintf(e.out, "Ligue ao app com: cais app bucket <app> %s (o app recebe as variaveis %s).\n", info.Name, strings.Join(info.Vars, ", "))
 		fmt.Fprintln(e.out, "Atencao: os arquivos dos buckets nao entram no backup do cais.")
 	case "delete":
@@ -205,4 +223,37 @@ func dbSize(d core.DatabaseInfo) string {
 		return "?"
 	}
 	return databases.HumanSize(*d.Size)
+}
+
+// createBucketImporting cria o bucket copiando de outro S3 e mostra o
+// andamento (arquivos e bytes copiados) enquanto espera.
+func (e *cli) createBucketImporting(ctx context.Context, c daemonAPI, req core.BucketRequest) (core.BucketInfo, error) {
+	states, unsubscribe, err := c.Subscribe(ctx)
+	if err != nil {
+		return core.BucketInfo{}, err
+	}
+	printed := make(chan struct{})
+	go func() {
+		defer close(printed)
+		var shown int64 = -1
+		var last time.Time
+		for st := range states {
+			im := st.Import
+			if im == nil || im.Engine != "garage" || im.Name != req.Name {
+				continue
+			}
+			if shown < 0 {
+				fmt.Fprintf(e.out, "Copiando de %s...\n", im.Source)
+				shown = 0
+			}
+			if im.Bytes > shown && time.Since(last) >= 3*time.Second {
+				fmt.Fprintf(e.out, "  %d arquivos, %s copiados\n", im.Files, databases.HumanSize(im.Bytes))
+				shown, last = im.Bytes, time.Now()
+			}
+		}
+	}()
+	info, err := c.CreateBucket(ctx, req)
+	unsubscribe()
+	<-printed
+	return info, err
 }

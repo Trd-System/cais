@@ -83,6 +83,12 @@ type Deps struct {
 	MicrosoftEndpoint oauth2.Endpoint
 	GraphAPI          string
 	ExecStream        func(ctx context.Context, container string, stdin io.Reader, stdout io.Writer, args ...string) error
+	// RunContainer roda um container de uma vez com stdin/stdout ligados
+	// (a copia de um bucket), e ContainerNetworks diz as redes de um
+	// container (false: nao existe). Padrao: docker.RunStream e
+	// docker.ContainerNetworks.
+	RunContainer      func(ctx context.Context, opts docker.RunOptions, stdin io.Reader, stdout io.Writer, args ...string) error
+	ContainerNetworks func(ctx context.Context, name string) ([]string, bool)
 	// PruneBuildCache e a limpeza diaria do cache de build.
 	PruneBuildCache func(ctx context.Context) error
 
@@ -323,6 +329,12 @@ func New(d Deps) *Core {
 	}
 	if d.ExecStream == nil {
 		d.ExecStream = docker.ExecStream
+	}
+	if d.RunContainer == nil {
+		d.RunContainer = docker.RunStream
+	}
+	if d.ContainerNetworks == nil {
+		d.ContainerNetworks = docker.ContainerNetworks
 	}
 	if d.PruneBuildCache == nil {
 		d.PruneBuildCache = docker.PruneBuildCache

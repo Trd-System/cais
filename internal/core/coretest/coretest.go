@@ -240,8 +240,8 @@ func (f *Recorder) UnlinkAppDatabase(_ context.Context, app, engine, name string
 func (f *Recorder) DeleteDatabase(_ context.Context, engine, name string) error {
 	return only(f, "DeleteDatabase", engine, name)
 }
-func (f *Recorder) CreateBucket(_ context.Context, name string) (core.BucketInfo, error) {
-	return ret[core.BucketInfo](f, "CreateBucket", name)
+func (f *Recorder) CreateBucket(_ context.Context, req core.BucketRequest) (core.BucketInfo, error) {
+	return ret[core.BucketInfo](f, "CreateBucket", req)
 }
 func (f *Recorder) DeleteBucket(_ context.Context, name string) error {
 	return only(f, "DeleteBucket", name)

@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
+	"github.com/trdSystemDev/cais/internal/buckets"
 	"github.com/trdSystemDev/cais/internal/core"
 	"github.com/trdSystemDev/cais/internal/databases"
 )
@@ -54,9 +55,11 @@ type infraRow struct {
 	vars []string
 	apps []string
 	size string
-	// imported e a origem quando o database acabou de ser importado
+	// imported e a origem quando o database (ou bucket) acabou de ser
+	// importado; dumpSize o tamanho copiado e files os arquivos (bucket)
 	imported string
 	dumpSize string
+	files    int64
 }
 
 type (
@@ -108,7 +111,7 @@ func (p *dbPanel) open() bool { return p.engine != "" }
 // ids na ordem do Tab: o formulario (extensoes so no Postgres), o excluir
 // de cada item da lista e a confirmacao aberta
 func (p *dbPanel) ids() []string {
-	ids := []string{"db-name", "db-create"}
+	ids := []string{"db-name", "db-src", "db-create"}
 	switch p.engine {
 	case "postgres":
 		ids = []string{"db-name", "db-exts", "db-src", "db-create"}
@@ -179,6 +182,7 @@ func (p *dbPanel) show(engine string) tea.Cmd {
 	p.src.Placeholder = "opcional: " + engine + "://usuario:senha@host/banco"
 	if p.buckets() {
 		p.name.Placeholder = "nome (ex: meu-app-arquivos)"
+		p.src.Placeholder = "opcional: https://chave:segredo@host/bucket"
 	}
 	return tea.Batch(p.setFocus(0), p.listCmd())
 }
@@ -235,9 +239,14 @@ func (p *dbPanel) create() tea.Cmd {
 	}
 	p.busy, p.err, p.created, p.done = true, "", nil, ""
 	if p.buckets() {
+		req := core.BucketRequest{Name: name, Source: strings.TrimSpace(p.src.Value())}
 		return func() tea.Msg {
-			info, err := p.api.CreateBucket(context.Background(), name)
-			return dbCreatedMsg{infraRow{name: info.Name, vars: info.Vars}, err}
+			info, err := p.api.CreateBucket(context.Background(), req)
+			row := infraRow{name: info.Name, vars: info.Vars, imported: info.Imported, files: info.ImportedFiles}
+			if info.Imported != "" {
+				row.dumpSize = databases.HumanSize(info.ImportedBytes)
+			}
+			return dbCreatedMsg{row, err}
 		}
 	}
 	req := core.DatabaseRequest{Engine: p.engine, Name: name, Source: strings.TrimSpace(p.src.Value())}
@@ -435,8 +444,12 @@ func (p *dbPanel) view(w int) string {
 	}
 	b.WriteString("\n" + lipgloss.JoinHorizontal(lipgloss.Top, buttons...) + "\n")
 	if im := p.importing; im != nil && p.busy && im.Engine == p.engine {
+		copied := databases.HumanSize(im.Bytes)
+		if p.buckets() {
+			copied = fmt.Sprintf("%d arquivos, %s", im.Files, copied)
+		}
 		b.WriteString("\n" + wrap.Foreground(t.warn).Render(fmt.Sprintf("Importando de %s: %s copiados. Pode sair da aba: a copia continua no daemon.",
-			im.Source, databases.HumanSize(im.Bytes))) + "\n")
+			im.Source, copied)) + "\n")
 	}
 	if p.err != "" && p.delName == "" {
 		b.WriteString("\n" + wrap.Foreground(t.danger).Render(p.err) + "\n")
@@ -448,6 +461,9 @@ func (p *dbPanel) view(w int) string {
 		msg := nameLabel + " " + c.name + " criado."
 		if c.imported != "" {
 			msg = nameLabel + " " + c.name + " criado com o conteudo de " + c.imported + " (dump de " + c.dumpSize + ")."
+			if p.buckets() {
+				msg = fmt.Sprintf("%s %s criado com os arquivos de %s (%d arquivos, %s).", nameLabel, c.name, c.imported, c.files, c.dumpSize)
+			}
 		}
 		b.WriteString("\n" + wrap.Foreground(t.ok).Bold(true).Render(msg) + "\n")
 		b.WriteString(wrap.Inherit(muted).Render("Ligue ao app em Apps -> Bancos e buckets -> "+link+": o app recebe as variaveis "+
@@ -494,6 +510,16 @@ func (p *dbPanel) viewSource(w int) string {
 	// alinhado com o campo, inclusive nas linhas quebradas
 	line := func(c color.Color, text string) string {
 		return t.fg(c).PaddingLeft(14).Width(w).Render(text)
+	}
+	if p.buckets() {
+		if raw == "" {
+			return line(t.muted, "vazio cria o bucket vazio")
+		}
+		s, err := buckets.ParseSource(raw)
+		if err != nil {
+			return line(t.danger, err.Error())
+		}
+		return line(t.ok, "copia os arquivos de "+s.String())
 	}
 	if raw == "" {
 		return line(t.muted, "vazio cria o banco vazio")

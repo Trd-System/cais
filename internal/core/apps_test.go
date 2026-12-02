@@ -417,7 +417,7 @@ func TestCreateBucket(t *testing.T) {
 		}
 		return "", nil
 	}
-	if _, err := c.CreateBucket(ctx, "fotos"); err == nil || !strings.Contains(err.Error(), "desligada") {
+	if _, err := c.CreateBucket(ctx, BucketRequest{Name: "fotos"}); err == nil || !strings.Contains(err.Error(), "desligada") {
 		t.Errorf("garage desligado: %v", err)
 	}
 	cfg, err := config.Load(c.deps.ConfigPath)
@@ -429,15 +429,15 @@ func TestCreateBucket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	info, err := c.CreateBucket(ctx, "portal-fotos")
+	info, err := c.CreateBucket(ctx, BucketRequest{Name: "portal-fotos"})
 	if err != nil || info.Endpoint != "http://garage:3900" ||
 		!reflect.DeepEqual(info.Vars, []string{"S3_PORTAL_FOTOS_ACCESS_KEY", "S3_PORTAL_FOTOS_SECRET_KEY", "S3_PORTAL_FOTOS_ENDPOINT"}) {
 		t.Fatalf("%+v %v", info, err)
 	}
-	if _, err := c.CreateBucket(ctx, "portal-fotos"); err == nil || !strings.Contains(err.Error(), "ja existe") {
+	if _, err := c.CreateBucket(ctx, BucketRequest{Name: "portal-fotos"}); err == nil || !strings.Contains(err.Error(), "ja existe") {
 		t.Errorf("repetido: %v", err)
 	}
-	if _, err := c.CreateBucket(ctx, "Nome_Ruim"); err == nil {
+	if _, err := c.CreateBucket(ctx, BucketRequest{Name: "Nome_Ruim"}); err == nil {
 		t.Error("aceitou nome invalido")
 	}
 
@@ -483,7 +483,7 @@ func TestDeleteDatabaseEBucket(t *testing.T) {
 	c.SaveConfig(ctx, cfg)
 	c.CreateApp(ctx, apps.App{Name: "meu-app", Repo: "trdSystemDev/meu-app"})
 	c.CreateDatabase(ctx, DatabaseRequest{Engine: "postgres", Name: "loja"})
-	c.CreateBucket(ctx, "loja-fotos")
+	c.CreateBucket(ctx, BucketRequest{Name: "loja-fotos"})
 	c.LinkAppDatabase(ctx, "meu-app", "postgres", "loja")
 	c.LinkAppBucket(ctx, "meu-app", "loja-fotos")
 

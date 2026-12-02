@@ -40,8 +40,10 @@ type DBImport struct {
 	// Source e a origem sem a senha (usuario@host:porta/banco).
 	Source    string    `json:"source"`
 	StartedAt time.Time `json:"started_at"`
-	// Bytes e quanto do dump ja foi copiado.
+	// Bytes e quanto do dump ja foi copiado (no bucket, quanto dos
+	// arquivos), e Files quantos arquivos (so no bucket).
 	Bytes int64 `json:"bytes"`
+	Files int64 `json:"files,omitempty"`
 }
 
 // Infra e o estado das stacks base, como o docker ve.

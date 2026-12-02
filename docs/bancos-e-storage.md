@@ -97,6 +97,39 @@ Dentro da `garage_network` o endpoint e `http://garage:3900`, regiao `garage` e
 path-style. O secret RPC e o token de admin sao internos,
 nao sao chaves S3.
 
+### Importar um bucket de outro S3
+
+Como o banco, o bucket pode nascer com os arquivos de um bucket que ja existe
+(o MinIO do compose antigo, a AWS, o R2). No campo **Importar de** do Novo
+bucket, ou pelo CLI:
+
+```sh
+cais bucket create sinalronda -import   # pede o endereco, sem eco
+```
+
+```
+https://chave:segredo@host:porta/bucket
+http://minioadmin:segredo@meu-minio-1:9000/fotos?region=sa-east-1
+```
+
+- A copia roda num container de uma vez com o rclone (`rclone/rclone`, versao
+  fixa), na rede do Garage. Todos os arquivos (com as pastas) vao pro bucket
+  novo; a origem so e lida.
+- Origem que e um container desta VPS: use o nome dele e a porta interna (ex:
+  `http://sinalronda-storage-1:9000`). A copia entra nas redes dele sozinha,
+  sem publicar porta nem ligar rede a mao. Nao use `localhost`.
+- `?region=` e a regiao da origem (padrao `us-east-1`). O MinIO com
+  `MINIO_REGION_NAME` recusa assinatura de outra.
+- Se a copia falha (chave, regiao, bucket que nao existe), os arquivos ja
+  copiados, o bucket novo e a chave dele sao apagados: nada fica pela metade,
+  e o nome fica livre pra tentar de novo.
+- A chave e o segredo da origem vao pro rclone pelo stdin: nao aparecem no
+  `ps`, no log nem no estado. Segredo com `@ : /` pode ir como esta.
+- Importar nao e oferecido pelo MCP (o endereco tem o segredo da origem).
+- O que nao vem junto: politica de acesso do bucket (o Garage nao tem leitura
+  anonima) e CORS. Se o navegador envia direto pro bucket (URL assinada de
+  PUT), configure o CORS com a chave do bucket, que e dona dele.
+
 Os bancos nunca entram na `proxy_network`.
 
 ## Console do banco (psql e mysql)

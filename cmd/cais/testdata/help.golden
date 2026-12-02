@@ -58,7 +58,8 @@ Bancos (no Postgres/MySQL da infra):
                                      apaga o database e o usuario (nao pode estar ligado a app)
 
 Buckets (no Garage da infra):
-  cais bucket create <nome>          bucket e uma chave so dele (guardada no cais)
+  cais bucket create <nome> [-import]
+                                     bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
@@ -175,7 +176,8 @@ Bancos (no Postgres/MySQL da infra):
                                      apaga o database e o usuario (nao pode estar ligado a app)
 
 Buckets (no Garage da infra):
-  cais bucket create <nome>          bucket e uma chave so dele (guardada no cais)
+  cais bucket create <nome> [-import]
+                                     bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
@@ -793,7 +795,8 @@ O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando 
 
 ===== cais bucket -h
 Buckets (no Garage da infra):
-  cais bucket create <nome>          bucket e uma chave so dele (guardada no cais)
+  cais bucket create <nome> [-import]
+                                     bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
@@ -801,7 +804,7 @@ Detalhes: cais bucket <comando> -h.
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
 ===== cais bucket create -h
-Uso: cais bucket create <nome>
+Uso: cais bucket create <nome> [-import]
 
 Bucket e uma chave so dele (guardada no cais).
 
@@ -809,11 +812,21 @@ Cria o bucket (privado) e uma chave com leitura, escrita e dono so nele. A
 chave fica guardada no cais e chega no app pelas variaveis ao ligar o bucket
 (cais app bucket). Nome: 3 a 63 letras minusculas, numeros e -.
 
+Com -import, o bucket nasce com os arquivos de um bucket de outro S3 (pede
+o endereco sem eco: https://chave:segredo@host:porta/bucket, com
+?region=... se a origem tiver regiao propria). Origem que e um container
+desta VPS: o nome dele e a porta interna (http://meu-minio-1:9000/fotos).
+Se a copia falha, o bucket novo e apagado.
+
 Os arquivos dos buckets nao entram no backup do cais (so os databases e o
 estado do cais entram).
 
+Flags:
+  -import   copia os arquivos de um bucket de outro S3 (pede o endereco)
+
 Exemplos:
   cais bucket create portal-fotos
+  cais bucket create sinalronda -import
   cais app bucket portal portal-fotos     # liga ao app
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.

@@ -475,8 +475,8 @@ func (c *Client) Databases(ctx context.Context) ([]core.DatabaseInfo, error) {
 	return result[[]core.DatabaseInfo](c, ctx, MethodDatabases, nil)
 }
 
-func (c *Client) CreateBucket(ctx context.Context, name string) (core.BucketInfo, error) {
-	return result[core.BucketInfo](c, ctx, MethodBucketCreate, bucketParams{Name: name})
+func (c *Client) CreateBucket(ctx context.Context, req core.BucketRequest) (core.BucketInfo, error) {
+	return result[core.BucketInfo](c, ctx, MethodBucketCreate, req)
 }
 
 func (c *Client) DeleteDatabase(ctx context.Context, engine, name string) error {
