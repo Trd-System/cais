@@ -118,6 +118,8 @@ type model struct {
 	infraForm                       bool   // o teclado esta nos botoes/campos do servico, nao nos cards
 	infraFocus                      int    // botao do servico com foco (fora do painel)
 	infraInSub                      bool   // o foco esta no painel do servico (Novo banco, Portas)
+	infraScroll                     int    // linhas do Geral roladas pra cima (o titulo fica)
+	infraFollow                     bool   // o proximo desenho rola ate o item em foco (teclado)
 	toggling                        string // servico sendo ligado/desligado daqui
 	controlling, controlAction      string // servico sendo iniciado/parado/reiniciado daqui
 	infraMsg                        string
@@ -280,6 +282,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.zones.Get("infra-logs").InBounds(msg) {
 			m.scrollLogs(msg.Button == tea.MouseWheelUp)
+			return m, nil
+		}
+		// a roda no Geral rola o painel; nos cards troca o servico
+		if m.zones.Get("infra-general").InBounds(msg) {
+			m.infraFollow = false
+			if msg.Button == tea.MouseWheelUp {
+				m.infraScroll = max(0, m.infraScroll-3)
+			} else {
+				m.infraScroll += 3 // o desenho limita ao fim
+			}
 			return m, nil
 		}
 		n := len(infraOrder())

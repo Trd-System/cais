@@ -301,7 +301,7 @@ func screen(m *model) string { return ansi.Strip(m.View().Content) }
 func waitFor(t *testing.T, m *model, text string) {
 	t.Helper()
 	deadline := time.After(3 * time.Second)
-	for !strings.Contains(screen(m), text) {
+	for !onScreen(m, text) {
 		select {
 		case s, ok := <-m.states:
 			if !ok {
@@ -320,6 +320,29 @@ func waitFor(t *testing.T, m *model, text string) {
 	}
 }
 
+// onScreen diz se o texto aparece na tela; no Geral da Infra, que rola,
+// vale em qualquer ponto do painel (como a pessoa rolando ate ele).
+func onScreen(m *model, text string) bool {
+	if strings.Contains(screen(m), text) {
+		return true
+	}
+	if m.tab != tabInfra {
+		return false
+	}
+	scroll, follow := m.infraScroll, m.infraFollow
+	defer func() { m.infraScroll, m.infraFollow = scroll, follow }()
+	// de 10 em 10 linhas ate o fim (o desenho limita o scroll ao conteudo)
+	for i := 10; ; i += 10 {
+		m.infraScroll, m.infraFollow = i, false
+		if strings.Contains(screen(m), text) {
+			return true
+		}
+		if m.infraScroll < i {
+			return false
+		}
+	}
+}
+
 // click clica no meio da zona, com as coordenadas reais da tela. O
 // bubblezone registra as zonas numa goroutine depois do View.
 func click(t *testing.T, m *model, id string) tea.Msg {
@@ -330,13 +353,20 @@ func click(t *testing.T, m *model, id string) tea.Msg {
 	// o vizinho
 	time.Sleep(15 * time.Millisecond)
 	deadline := time.Now().Add(2 * time.Second)
-	for {
+	for tries := 0; ; tries++ {
 		if z := m.zones.Get(id); z != nil && !z.IsZero() {
 			_, cmd := m.Update(tea.MouseReleaseMsg{X: (z.StartX + z.EndX) / 2, Y: z.StartY, Button: tea.MouseLeft})
 			return run(t, m, cmd)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("zona %q nao esta na tela:\n%s", id, screen(m))
+		}
+		// como a pessoa: fora da tela no painel que rola, a roda desce
+		if tries%10 == 9 && m.tab == tabInfra {
+			if g := m.zones.Get("infra-general"); g != nil && !g.IsZero() {
+				m.Update(tea.MouseWheelMsg{X: (g.StartX + g.EndX) / 2, Y: (g.StartY + g.EndY) / 2, Button: tea.MouseWheelDown})
+				m.View()
+			}
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -952,5 +982,46 @@ func TestInfraPortaDoBanco(t *testing.T) {
 	waitFor(t, m, "config aplicada no mysql.")
 	if info, _ := c.LoadConfig(context.Background()); info.Config.DBPorts != nil {
 		t.Fatalf("vazio devia voltar pra padrao: %v", info.Config.DBPorts)
+	}
+}
+
+// Muitos bancos: a roda no Geral rola o painel ate o fim da lista (sem
+// trocar o card), a roda nos cards troca o servico e o Tab traz o campo em
+// foco pra tela.
+func TestInfraGeralRolaComMuitosBancos(t *testing.T) {
+	c, _, _ := testCore(t, okChecker)
+	setupDone(t, c, "postgres")
+	for i := range 25 {
+		if _, err := c.CreateDatabase(context.Background(), core.DatabaseRequest{Engine: "postgres", Name: "banco_" + string(rune('a'+i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := open(t, c)
+	click(t, m, "tab:Infra")
+	click(t, m, "stack:postgres")
+	waitFor(t, m, "Novo banco no postgres")
+	sel := m.infraSel
+	if strings.Contains(screen(m), "banco_y") {
+		t.Fatal("a lista inteira coube: o teste nao testa a rolagem")
+	}
+	g := m.zones.Get("infra-general")
+	for range 40 {
+		m.Update(tea.MouseWheelMsg{X: (g.StartX + g.EndX) / 2, Y: (g.StartY + g.EndY) / 2, Button: tea.MouseWheelDown})
+	}
+	s := screen(m)
+	if !strings.Contains(s, "banco_y") || m.infraSel != sel || !strings.Contains(s, "mais acima") {
+		t.Fatalf("a roda nao rolou ate o fim (card %d, era %d):\n%s", m.infraSel, sel, s)
+	}
+	// o Tab volta pro primeiro botao e a tela vai atras dele
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if s := screen(m); !strings.Contains(s, "Desligar") {
+		t.Fatalf("o botao em foco ficou fora da tela:\n%s", s)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	// nos cards, a roda troca o servico
+	card := m.zones.Get("stack:proxy")
+	m.Update(tea.MouseWheelMsg{X: card.StartX + 2, Y: card.StartY, Button: tea.MouseWheelDown})
+	if m.infraSel == sel {
+		t.Fatal("a roda nos cards nao trocou o servico")
 	}
 }

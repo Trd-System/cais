@@ -206,7 +206,7 @@ func (m *model) syncInfraPanels() tea.Cmd {
 func (m *model) selectInfra(i int) tea.Cmd {
 	if i != m.infraSel {
 		m.leaveInfraForm()
-		m.infraSel, m.infraContainer = i, 0
+		m.infraSel, m.infraContainer, m.infraScroll = i, 0, 0
 	}
 	return tea.Batch(m.syncInfraPanels(), m.syncInfraLogs(true))
 }
@@ -330,31 +330,92 @@ func (m *model) viewInfraGeneral(w, h int) string {
 	for _, s := range subs {
 		sub += t.rule(inner) + "\n" + s
 	}
-	return t.panel(m.infraForm, w-2, h).MaxHeight(h + 2).Render(fitGeneral(top, b.String(), sub, m.infraInSub, h))
+	// teclado: a linha do item em foco no corpo (-1: nao mexe no scroll)
+	follow := -1
+	if id := m.infraFocusID(); m.infraFollow && id != "" {
+		if marker := zoneStart(m.zones.Mark(id, "\x00")); marker != "" {
+			for i, l := range splitLines(b.String() + "\n" + sub) {
+				if strings.Contains(l, marker) {
+					follow = i
+					break
+				}
+			}
+		}
+	}
+	m.infraFollow = false
+	var content string
+	content, m.infraScroll = scrollGeneral(top, b.String(), sub, m.infraScroll, follow, h, muted)
+	return t.panel(m.infraForm, w-2, h).MaxHeight(h + 2).Render(content)
 }
 
-// fitGeneral junta o Geral na altura h: com o foco no painel do servico
-// (Novo banco, Portas) e sem espaco, os botoes do servico saem da tela; se
-// ainda nao cabe, fica o fim do painel (a confirmacao de excluir, o
-// resultado), com o titulo e as secoes sempre no topo.
-func fitGeneral(top, mid, sub string, inSub bool, h int) string {
-	lines := func(s string) []string {
-		if s == "" {
-			return nil
+// infraFocusID e a zona do item em foco no Geral (botao do servico ou
+// campo de um painel); vazio sem foco.
+func (m *model) infraFocusID() string {
+	switch {
+	case !m.infraForm:
+		return ""
+	case !m.infraInSub:
+		actions := m.serviceActions(m.selectedStack())
+		return actions[min(m.infraFocus, len(actions)-1)]
+	case m.svc.active:
+		return m.svc.focusID()
+	case m.db.open():
+		return m.db.focusID()
+	}
+	return ""
+}
+
+// zoneStart e o marcador de inicio de uma zona: Mark(id, "\x00") e
+// inicio + \x00 + fim. Vazio se as zonas estao desligadas.
+func zoneStart(marked string) string {
+	start, _, ok := strings.Cut(marked, "\x00")
+	if !ok {
+		return ""
+	}
+	return start
+}
+
+func splitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}
+
+// scrollGeneral junta o Geral na altura h: o titulo e as secoes sempre no
+// topo, o resto (botoes do servico e paineis) rolado em scroll linhas. Com
+// follow >= 0 (a linha do item em foco no corpo), rola so o necessario pra
+// ela aparecer. Devolve o desenho e o scroll ajustado ao conteudo.
+func scrollGeneral(top, mid, sub string, scroll, follow, h int, muted lipgloss.Style) (string, int) {
+	head, body := splitLines(top), splitLines(mid)
+	if sub != "" {
+		body = append(body, append([]string{""}, splitLines(sub)...)...)
+	}
+	avail := max(1, h-len(head))
+	if follow >= 0 {
+		// a linha de cima e a de baixo podem virar o aviso de mais
+		// conteudo; embaixo do foco ficam umas linhas a vista (o resultado
+		// do botao, o erro do campo)
+		below := min(4, max(0, avail-4))
+		if follow < scroll+1 {
+			scroll = max(0, follow-1)
 		}
-		return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+		if follow+below > scroll+avail-2 {
+			scroll = follow + below - avail + 2
+		}
 	}
-	head, body := lines(top), append(lines(mid), append([]string{""}, lines(sub)...)...)
-	if sub == "" {
-		body = lines(mid)
+	scroll = max(0, min(scroll, len(body)-avail))
+	visible := body
+	if len(body) > avail {
+		visible = append([]string(nil), body[scroll:scroll+avail]...)
+		if scroll > 0 {
+			visible[0] = muted.Render("  ↑ mais acima (roda do mouse)")
+		}
+		if scroll+avail < len(body) {
+			visible[len(visible)-1] = muted.Render("  ↓ mais abaixo (roda do mouse)")
+		}
 	}
-	if len(head)+len(body) > h && inSub {
-		body = lines(sub)
-	}
-	if avail := max(1, h-len(head)); len(body) > avail {
-		body = body[len(body)-avail:]
-	}
-	return strings.Join(append(head, body...), "\n")
+	return strings.Join(append(head, visible...), "\n"), scroll
 }
 
 // stackStatus e o estado curto do servico (card e titulo).

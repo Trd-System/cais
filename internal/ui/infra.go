@@ -215,7 +215,7 @@ func (m *model) viewInfra(h int) string {
 	}
 	left := lipgloss.NewStyle().Width(leftW).Height(h).Render(header + "\n" + strings.Join(cards, "\n") + "\n" + footer)
 	rightW := m.w - leftW - 1
-	right := m.viewInfraGeneral(rightW, innerH)
+	right := m.zones.Mark("infra-general", m.viewInfraGeneral(rightW, innerH))
 	if m.infraSection == infraLogs {
 		right = m.zones.Mark("infra-logs", m.viewInfraLogs(rightW, innerH))
 	}
@@ -405,6 +405,8 @@ func (m *model) infraClick(msg tea.MouseMsg) tea.Cmd {
 	}
 	st := m.selectedStack()
 	if m.infraSection == infraGeneral {
+		// o resultado do clique (mensagem, confirmacao) aparece perto dele
+		m.infraFollow = true
 		for i, id := range m.serviceActions(st) {
 			if m.zones.Get(id).InBounds(msg) {
 				m.infraForm = true
@@ -461,6 +463,8 @@ func (m *model) infraKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if m.infraForm {
+		// o teclado anda pelos campos: o desenho vai atras do foco
+		m.infraFollow = true
 		return m.infraFormKey(msg)
 	}
 	n := len(infraOrder())
@@ -477,7 +481,7 @@ func (m *model) infraKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.infraSection = 1 - m.infraSection
 		return m.syncInfraLogs(true)
 	case "enter", "tab":
-		m.infraForm = true
+		m.infraForm, m.infraFollow = true, true
 		if m.infraSection == infraGeneral {
 			return m.setInfraPos(0)
 		}
