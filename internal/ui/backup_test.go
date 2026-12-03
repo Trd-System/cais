@@ -163,6 +163,26 @@ func TestBackupNoOneDrivePelaTUI(t *testing.T) {
 	}
 	click(t, m, "bk-login-copy")
 	waitFor(t, m, "Codigo copiado")
+	if z := m.zones.Get("bk-login-url"); z == nil || z.IsZero() {
+		t.Fatal("sem o Copiar link")
+	}
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: m.zones.Get("bk-login-url").StartX, Y: m.zones.Get("bk-login-url").StartY, Button: tea.MouseLeft})
+	if got := clipboardText(cmd); got != "https://www.microsoft.com/link" {
+		t.Fatalf("copiou %q", got)
+	}
+	// ctrl+t: os links em texto puro, com o mouse solto pro terminal
+	if !strings.Contains(screen(m), "ctrl+t links pra selecionar") {
+		t.Fatalf("o rodape nao fala do ctrl+t:\n%s", screen(m))
+	}
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	v := m.View()
+	if v.MouseMode != tea.MouseModeNone || !strings.Contains(v.Content, "https://www.microsoft.com/link\n") || !strings.Contains(v.Content, "MSFT-1234\n") {
+		t.Fatalf("tela dos links (mouse %v):\n%s", v.MouseMode, v.Content)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.linksOpen || m.View().MouseMode == tea.MouseModeNone {
+		t.Fatal("esc nao voltou")
+	}
 	o.Approve()
 	waitFor(t, m, "pessoa@outlook.com")
 

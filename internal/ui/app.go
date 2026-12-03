@@ -101,6 +101,7 @@ type model struct {
 	db          *dbPanel   // Novo banco, na aba Infra
 	svc         *svcConfig // config do servico (proxy, Garage), na aba Infra
 	nginx       nginxPanel // dominios no nginx da VPS (card do proxy, atras do nginx)
+	linksOpen   bool       // tela dos links (ctrl+t): mouse solto pro terminal selecionar
 	bk          *bkPanel   // Backups, na aba Setup
 
 	selectionGeneration uint64
@@ -491,6 +492,14 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if k == "ctrl+q" || k == "ctrl+c" {
 		return tea.Quit
 	}
+	if m.linksOpen {
+		m.linksKey(k)
+		return nil
+	}
+	if k == "ctrl+t" && !m.disconnected {
+		m.linksOpen = true
+		return nil
+	}
 	if m.disconnected {
 		switch {
 		case (k == "enter" || k == "r") && m.ready != nil:
@@ -543,6 +552,11 @@ func (m *model) View() tea.View {
 		v.SetContent(m.viewSplash())
 		return v
 	}
+	if m.linksOpen {
+		v.MouseMode = tea.MouseModeNone
+		v.SetContent(m.viewLinks())
+		return v
+	}
 
 	header := m.viewTabs()
 	help := helps[m.tab]
@@ -554,6 +568,9 @@ func (m *model) View() tea.View {
 	}
 	if m.tab == tabSetup && (m.setup.inForm || m.bk.active) {
 		help = "tab/↑↓ campo · ←→ escolhe · enter/espaco ativa · esc volta pras secoes · ctrl+s salva · "
+	}
+	if len(m.copyables()) > 0 {
+		help += "ctrl+t links pra selecionar · "
 	}
 	footer := m.th.fg(m.th.muted).Render(" clique ou 1-" + strconv.Itoa(len(tabs)) + " troca de aba · " + help + "ctrl+q sai")
 	bodyH := m.h - lipgloss.Height(header) - lipgloss.Height(footer)

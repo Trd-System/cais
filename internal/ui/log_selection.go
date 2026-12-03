@@ -180,7 +180,7 @@ func (m *model) finishLogSelection(x, y int) tea.Cmd {
 		m.copiedNotice = true
 		m.copiedGeneration++
 		generation := m.copiedGeneration
-		return tea.Batch(tea.SetClipboard(text), tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return copiedNoticeExpired(generation) }))
+		return tea.Batch(copyText(text), tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return copiedNoticeExpired(generation) }))
 	}
 	m.logSelection = logSelection{}
 	return nil

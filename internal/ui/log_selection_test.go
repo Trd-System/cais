@@ -106,12 +106,24 @@ func TestSelecionarLogsComPainelCheio(t *testing.T) {
 }
 
 // O primeiro comando escreve a area de transferencia; o segundo agenda o aviso.
+// clipboardText acha o texto do OSC 52 no comando (dentro dos lotes).
 func clipboardText(cmd tea.Cmd) string {
+	if cmd == nil {
+		return ""
+	}
 	msg := cmd()
 	if batch, ok := msg.(tea.BatchMsg); ok {
-		return fmt.Sprint(batch[0]())
+		for _, c := range batch {
+			if s := clipboardText(c); s != "" {
+				return s
+			}
+		}
+		return ""
 	}
-	return fmt.Sprint(msg)
+	if strings.Contains(fmt.Sprintf("%T", msg), "Clipboard") {
+		return fmt.Sprint(msg)
+	}
+	return ""
 }
 
 func TestSelecaoRolaAteFimDosLogsNosDoisSentidos(t *testing.T) {

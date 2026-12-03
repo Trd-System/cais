@@ -87,7 +87,7 @@ func (p *bkPanel) ids(st core.BackupStatus) []string {
 	ids := []string{"bk-info", "bk-provider", "bk-info-login"}
 	switch {
 	case st.Login != nil:
-		ids = append(ids, "bk-login-copy", "bk-login-cancel")
+		ids = append(ids, "bk-login-copy", "bk-login-url", "bk-login-cancel")
 	case st.Email != "":
 		ids = append(ids, "bk-disconnect")
 	default:
@@ -195,8 +195,14 @@ func (p *bkPanel) press(st core.BackupStatus, id string) tea.Cmd {
 		if st.Login == nil {
 			return nil
 		}
-		p.done = "Codigo copiado (o terminal precisa aceitar OSC 52; confira colando)."
-		return tea.SetClipboard(st.Login.Code)
+		p.done = "Codigo copiado. Se nao colar, ctrl+t mostra pra selecionar com o mouse."
+		return copyText(st.Login.Code)
+	case "bk-login-url":
+		if st.Login == nil {
+			return nil
+		}
+		p.done = "Link copiado. Se nao colar, ctrl+t mostra pra selecionar com o mouse."
+		return copyText(st.Login.URL)
 	case "bk-login-cancel":
 		return p.run("cancel", func(ctx context.Context) bkDoneMsg { return bkDoneMsg{err: p.api.CancelDriveLogin(ctx)} })
 	case "bk-disconnect":
@@ -212,8 +218,8 @@ func (p *bkPanel) press(st core.BackupStatus, id string) tea.Cmd {
 			return bkDoneMsg{err: err, priv: priv}
 		})
 	case "bk-key-copy":
-		p.done = "Chave copiada (o terminal precisa aceitar OSC 52; confira colando)."
-		return tea.SetClipboard(p.priv)
+		p.done = "Chave copiada. Se nao colar, ctrl+t mostra pra selecionar com o mouse."
+		return copyText(p.priv)
 	case "bk-key-done":
 		p.priv, p.done = "", "A chave privada nao aparece mais. Sem ela nenhum backup abre."
 		return p.setFocus(st, slices.Index(p.ids(st), "bk-time"))
@@ -429,7 +435,7 @@ func (v *bkView) viewLogin(b *strings.Builder) {
 		b.WriteString("  Abra " + t.fg(t.accent).Bold(true).Underline(true).Hyperlink(st.Login.URL).Render(st.Login.URL) +
 			" no navegador (qualquer aparelho) e digite:\n")
 		b.WriteString("    " + t.fg(t.accent).Bold(true).Render(st.Login.Code) + "  " + muted.Render("(expira as "+st.Login.Expires.Local().Format("15:04")+")") + "\n")
-		b.WriteString("  " + v.btn("bk-login-copy", "Copiar codigo", btnInfo) + " " + v.btn("bk-login-cancel", "Cancelar", btnNeutral) + "\n")
+		b.WriteString("  " + v.btn("bk-login-copy", "Copiar codigo", btnInfo) + " " + v.btn("bk-login-url", "Copiar link", btnInfo) + " " + v.btn("bk-login-cancel", "Cancelar", btnNeutral) + "\n")
 	case st.Email != "":
 		b.WriteString(v.step(1, name, true, st.Email, "bk-info-login") + "\n")
 		b.WriteString("  " + v.btn("bk-disconnect", "Desconectar", btnWarn) + "\n")

@@ -680,8 +680,8 @@ func (p *setupPage) activate(it *item) tea.Cmd {
 	case it.id == "tsConnect":
 		return p.tsConnect()
 	case it.id == "tsCopy":
-		p.tsMsgC, p.tsMsg = "ok", "Link copiado (se o terminal nao deixar, selecione o link com o mouse; shift ou alt + arrastar)."
-		return tea.SetClipboard(p.tsLinkShown())
+		p.tsMsgC, p.tsMsg = "ok", "Link copiado. Se nao colar, ctrl+t mostra pra selecionar com o mouse."
+		return copyText(p.tsLinkShown())
 	case it.id == "tsCheck":
 		p.tsMsgC, p.tsMsg = "warn", "Conferindo..."
 		return func() tea.Msg {
@@ -740,8 +740,8 @@ func (p *setupPage) activate(it *item) tea.Cmd {
 			return ghLinkMsg{link, err}
 		}
 	case it.id == "ghCopy":
-		p.ghConnMsgC, p.ghConnMsg = "ok", "Link copiado (se o terminal nao deixar, selecione o link acima com o mouse; shift ou alt + arrastar)."
-		return tea.SetClipboard(p.ghLink)
+		p.ghConnMsgC, p.ghConnMsg = "ok", "Link copiado. Se nao colar, ctrl+t mostra pra selecionar com o mouse."
+		return copyText(p.ghLink)
 	case it.id == "ghDone":
 		code := strings.TrimSpace(p.get("ghCode").input.Value())
 		if code == "" {
