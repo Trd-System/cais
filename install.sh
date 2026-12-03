@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instala (ou atualiza) o cais nesta VPS, pelo release do GitHub:
 #
-#   curl -fsSL https://github.com/trdSystemDev/cais/releases/latest/download/install.sh | sudo sh -s -- --ssh
+#   curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.sh | sudo sh -s -- --ssh
 #
 # O mesmo comando atualiza. Sem Docker (VPS nova com Ubuntu ou Debian),
 # instala o Docker pelo repositorio oficial. Baixa o binario desta
@@ -10,7 +10,7 @@
 # param: so o daemon reinicia.
 set -eu
 
-REPO=trdSystemDev/cais
+REPO=Trd-System/cais
 # CAIS_RELEASE_URL troca de onde baixa (testes, espelho)
 RELEASES=${CAIS_RELEASE_URL:-https://github.com/$REPO/releases}
 

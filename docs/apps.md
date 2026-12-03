@@ -288,7 +288,7 @@ cais nao deixa a producao usar um nome que e da homologacao (o nome e do app
 de prefixo mais longo).
 
 ```sh
-cais app create portal-homolog trdSystemDev/portal-web -branch homolog \
+cais app create portal-homolog Trd-System/portal-web -branch homolog \
     -compose docker-compose.homolog.yaml -promote-to portal -auto on
 cais app promote portal-homolog        # sobe na producao o commit validado
 ```

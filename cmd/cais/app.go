@@ -113,6 +113,7 @@ func (e *cli) runApp(args []string) error {
 	yes := fs.Bool("yes", false, "delete: nao pede confirmacao; promote: aceita voltar a producao pra um commit mais velho")
 	promoteTo := fs.String("promote-to", "", "create/set: o app e homologacao deste (a producao); set: off desfaz")
 	auto := fs.String("auto", "", "create/set: deploy automatico a cada commit na branch (on ou off)")
+	fs.String("repo", "", "set: novo repositorio dono/nome (o repositorio mudou de dono ou de nome)")
 	pos, err := e.parseInterspersed(fs, args)
 	if err != nil {
 		return err
@@ -337,6 +338,13 @@ func (e *cli) appSet(ctx context.Context, c daemonAPI, name string, fs *flag.Fla
 	fs.Visit(func(f *flag.Flag) {
 		v := f.Value.String()
 		switch f.Name {
+		case "repo":
+			r, perr := github.ParseRepo(v)
+			if perr != nil {
+				err = perr
+				return
+			}
+			a.Repo, changed = r.String(), true
 		case "branch":
 			a.Branch, changed = v, true
 		case "compose":
@@ -350,8 +358,11 @@ func (e *cli) appSet(ctx context.Context, c daemonAPI, name string, fs *flag.Fla
 			a.AutoDeploy, changed = *auto, true
 		}
 	})
+	if err != nil {
+		return err
+	}
 	if !changed {
-		return errors.New("nada a mudar: use -branch, -compose, -promote-to ou -auto")
+		return errors.New("nada a mudar: use -repo, -branch, -compose, -promote-to ou -auto")
 	}
 	if err := c.UpdateApp(ctx, *a); err != nil {
 		return err
@@ -360,7 +371,7 @@ func (e *cli) appSet(ctx context.Context, c daemonAPI, name string, fs *flag.Fla
 	if a.AutoDeploy {
 		mode = "automatico a cada commit na " + cmpOr(a.Branch, "branch principal")
 	}
-	fmt.Fprintf(e.out, "%s: branch %s, compose %s, deploy %s.\n", a.Name, cmpOr(a.Branch, "principal"), a.ComposeFile(), mode)
+	fmt.Fprintf(e.out, "%s: github.com/%s, branch %s, compose %s, deploy %s.\n", a.Name, a.Repo, cmpOr(a.Branch, "principal"), a.ComposeFile(), mode)
 	if a.PromoteTo != "" {
 		fmt.Fprintf(e.out, "Homologacao de %s (cais app promote %s).\n", a.PromoteTo, a.Name)
 	}

@@ -21,7 +21,7 @@ import (
 
 // ReleasesURL e a pagina dos releases do cais: o /latest redireciona pra
 // tag do mais novo.
-const ReleasesURL = "https://github.com/trdSystemDev/cais/releases"
+const ReleasesURL = "https://github.com/Trd-System/cais/releases"
 
 // intervalos minimos entre consultas: o dashboard pede a cada abertura
 const (
@@ -167,9 +167,16 @@ func latestRelease(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// segue o redirecionamento de repositorio movido (outro dono ou nome)
+	// e para no da tag
 	client := &http.Client{
-		Timeout:       10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if strings.Contains(req.URL.Path, "/releases/tag/") || len(via) >= 5 {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
 	}
 	resp, err := client.Do(req)
 	if err != nil {

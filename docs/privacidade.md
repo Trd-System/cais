@@ -35,4 +35,4 @@ Os backups que ja estao na sua nuvem continuam la ate voce apagar.
 
 ## Contato
 
-Duvidas: abra uma issue em https://github.com/trdSystemDev/cais/issues
+Duvidas: abra uma issue em https://github.com/Trd-System/cais/issues

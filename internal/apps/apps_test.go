@@ -1477,3 +1477,28 @@ func TestDeployRecusaProjetoForaDoCais(t *testing.T) {
 		t.Fatalf("deploy com os containers do cais: %v", err)
 	}
 }
+
+// o repositorio mudou de dono: a homologacao (mesmo repositorio) vai junto
+func TestUpdateRepoLevaAHomologacao(t *testing.T) {
+	m, _, _ := newManager(t)
+	for _, a := range []App{
+		{Name: "loja", Repo: "velho/loja"},
+		{Name: "loja-hml", Repo: "velho/loja", PromoteTo: "loja"},
+		{Name: "outro", Repo: "velho/outro"},
+	} {
+		if _, err := m.Create(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.Update(App{Name: "loja", Repo: "Novo/loja"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"loja": "Novo/loja", "loja-hml": "Novo/loja", "outro": "velho/outro"} {
+		if a, _ := m.Get(name); a.Repo != want {
+			t.Errorf("%s: %q, quero %q", name, a.Repo, want)
+		}
+	}
+	if a, _ := m.Get("loja-hml"); a.PromoteTo != "loja" {
+		t.Errorf("perdeu a producao: %+v", a)
+	}
+}

@@ -167,6 +167,9 @@ func TestCLIComandos(t *testing.T) {
 		{name: "db delete confirmado", args: "db delete postgres loja", stdin: "loja\n", calls: []string{"DeleteDatabase"}},
 		{name: "db delete sem confirmar", args: "db delete postgres loja", stdin: "outro\n", code: 1, noCalls: true},
 		{name: "app set", args: "app set loja -branch develop -auto off", setup: func(f *coretest.Recorder) { f.SetOut("CheckApps", loja()) }, calls: []string{"CheckApps", "UpdateApp"}},
+		{name: "app set -repo", args: "app set loja -repo https://github.com/Trd-System/loja", setup: func(f *coretest.Recorder) { f.SetOut("CheckApps", loja()) },
+			calls: []string{"CheckApps", "UpdateApp"}, out: []string{"loja: github.com/Trd-System/loja,"}},
+		{name: "app set -repo invalido", args: "app set loja -repo nada", setup: func(f *coretest.Recorder) { f.SetOut("CheckApps", loja()) }, code: 1},
 		{name: "app promote", args: "app promote hml -yes",
 			setup: func(f *coretest.Recorder) {
 				f.SetOut("CheckPromotion", apps.Promotion{From: "hml", To: "loja", Commit: "abcdef1234"})

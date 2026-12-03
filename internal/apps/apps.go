@@ -330,7 +330,7 @@ func Check(a App) error {
 		errs = append(errs, err)
 	}
 	if !repoRe.MatchString(a.Repo) {
-		errs = append(errs, fmt.Errorf("repositorio invalido %q (dono/nome, ex: trdSystemDev/meu-app)", a.Repo))
+		errs = append(errs, fmt.Errorf("repositorio invalido %q (dono/nome, ex: Trd-System/meu-app)", a.Repo))
 	}
 	if a.Branch != "" && (!refRe.MatchString(a.Branch) || path.Clean(a.Branch) != a.Branch) {
 		errs = append(errs, fmt.Errorf("branch invalida %q", a.Branch))
@@ -393,8 +393,29 @@ func (m Manager) Update(a App) error {
 	if err := m.checkLink(a); err != nil {
 		return err
 	}
+	oldRepo := cur.Repo
 	cur.Repo, cur.Branch, cur.Compose, cur.PromoteTo, cur.AutoDeploy = a.Repo, a.Branch, a.Compose, a.PromoteTo, a.AutoDeploy
-	return m.save(cur)
+	if err := m.save(cur); err != nil {
+		return err
+	}
+	// o repositorio mudou de dono ou nome: a homologacao (mesmo repositorio)
+	// vai junto
+	if strings.EqualFold(oldRepo, a.Repo) {
+		return nil
+	}
+	all, err := m.List()
+	if err != nil {
+		return err
+	}
+	for _, o := range all {
+		if o.PromoteTo == a.Name && strings.EqualFold(o.Repo, oldRepo) {
+			o.Repo = a.Repo
+			if err := m.save(o); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // checkLink confere o vinculo de homologacao: a producao existe, usa o

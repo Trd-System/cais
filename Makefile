@@ -92,7 +92,7 @@ release:
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || { echo "a main local difere da origin/main: de push (ou pull) antes" >&2; exit 1; }
 	git tag -a $(V) -m "cais $(V)"
 	git push origin $(V)
-	@echo "Acompanhe em https://github.com/trdSystemDev/cais/actions"
+	@echo "Acompanhe em https://github.com/Trd-System/cais/actions"
 
 # test-docker: os testes que sobem bancos de verdade no docker (importacao
 # de banco). Lento; containers e rede com sufixo aleatorio, apagados no fim.

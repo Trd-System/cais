@@ -462,12 +462,16 @@ Flags:
   -auto on           deploy automatico a cada commit novo na branch
 
 Exemplos:
-  cais app create portal trdSystemDev/portal-web -branch main -compose docker-compose.cais.yml
-  cais app create portal-homolog trdSystemDev/portal-web -branch homolog \
+  cais app create portal Trd-System/portal-web -branch main -compose docker-compose.cais.yml
+  cais app create portal-homolog Trd-System/portal-web -branch homolog \
       -compose docker-compose.homolog.yaml -promote-to portal -auto on
   cais app guide portal                 # como escrever o compose`},
-		{name: "app set", usage: "app set <nome> [-branch b] [-compose arquivo] [-promote-to <app>|off] [-auto on|off]", short: "troca branch, compose, producao (homolog)\ne deploy automatico", long: `
+		{name: "app set", usage: "app set <nome> [-repo r] [-branch b] [-compose f] [-promote-to app|off] [-auto on|off]", short: "troca repositorio, branch, compose, producao (homolog)\ne deploy automatico", long: `
 So muda o que vier nas flags; vale no proximo deploy.
+
+-repo: o repositorio mudou de dono (outra organizacao) ou de nome. A
+homologacao do app (mesmo repositorio) vai junto. O GitHub App do cais
+precisa estar instalado no dono novo (cais setup github-test).
 
 Deploy automatico: o daemon consulta o GitHub a cada minuto (nenhuma porta
 abre) e faz o deploy quando a branch ganha um commit novo. Um commit que
@@ -484,7 +488,8 @@ Combinacoes comuns:
 
 Exemplos:
   cais app set portal-homolog -promote-to portal
-  cais app set portal -auto off`},
+  cais app set portal -auto off
+  cais app set portal -repo Trd-System/portal-web`},
 		{name: "app promote", usage: "app promote <homologacao> [-yes]", short: "sobe na producao o commit validado na homologacao", long: `
 Sobe na producao o commit que esta no ar (e de pe) na homologacao, pelo
 deploy normal: build com a versao atual no ar e, se falhar, a anterior volta.

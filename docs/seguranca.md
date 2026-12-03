@@ -46,7 +46,7 @@ firewall.
 
    ```sh
    ssh root@<ip-da-vps>
-   curl -fsSL https://github.com/trdSystemDev/cais/releases/latest/download/install.sh | sh -s -- --ssh --harden deploy
+   curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.sh | sh -s -- --ssh --harden deploy
    ```
 
 3. O harden mostra o plano, pede `sim` e a senha do sudo do `deploy` (o SSH
