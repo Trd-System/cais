@@ -14,7 +14,7 @@ import (
 // docs/github/index.html) que cria o GitHub App pelo manifest: monta o
 // formulario e manda pro GitHub; na volta, mostra o codigo pra colar no
 // cais. O cais nao abre porta, entao a volta do GitHub nao chega na VPS.
-const ConnectPage = "https://trdsystemdev.github.io/cais/github/"
+const ConnectPage = "https://trd-system.github.io/cais/github/"
 
 var (
 	// o GitHub limita o nome do app a 34 caracteres
