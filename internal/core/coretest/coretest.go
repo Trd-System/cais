@@ -249,6 +249,12 @@ func (f *Recorder) DeleteBucket(_ context.Context, name string) error {
 func (f *Recorder) Buckets(context.Context) ([]core.BucketInfo, error) {
 	return ret[[]core.BucketInfo](f, "Buckets")
 }
+func (f *Recorder) NginxSites(context.Context) (core.NginxSites, error) {
+	return ret[core.NginxSites](f, "NginxSites")
+}
+func (f *Recorder) PublishNginx(_ context.Context, domain string) (core.NginxPublish, error) {
+	return ret[core.NginxPublish](f, "PublishNginx", domain)
+}
 func (f *Recorder) LinkAppBucket(_ context.Context, app, bucket string) error {
 	return only(f, "LinkAppBucket", app, bucket)
 }

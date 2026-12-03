@@ -184,6 +184,12 @@ type API interface {
 	// Buckets lista os buckets criados pelo cais, com os apps que usam
 	// cada um e o espaco ocupado.
 	Buckets(ctx context.Context) ([]BucketInfo, error)
+	// NginxSites lista os dominios do cais e como cada um esta no nginx da
+	// VPS (migracao com o proxy do cais atras dele).
+	NginxSites(ctx context.Context) (NginxSites, error)
+	// PublishNginx poe um dominio do cais no nginx, repassando pro Traefik
+	// (site, certificado do nginx e reload; volta o anterior se falha).
+	PublishNginx(ctx context.Context, domain string) (NginxPublish, error)
 	// LinkAppBucket liga o app a um bucket: o deploy entrega as variaveis
 	// S3_<BUCKET>_ACCESS_KEY, _SECRET_KEY e _ENDPOINT.
 	LinkAppBucket(ctx context.Context, app, bucket string) error

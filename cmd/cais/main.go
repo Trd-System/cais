@@ -107,6 +107,8 @@ func (e *cli) run(args []string) int {
 		err = e.runDB(args)
 	case "bucket":
 		err = e.runBucket(args)
+	case "nginx":
+		err = e.runNginx(args)
 	case "service":
 		err = e.runService(args)
 	case "backup":

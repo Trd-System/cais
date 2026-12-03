@@ -19,6 +19,7 @@ import (
 	"github.com/trdSystemDev/cais/internal/github"
 	"github.com/trdSystemDev/cais/internal/host"
 	"github.com/trdSystemDev/cais/internal/inflight"
+	"github.com/trdSystemDev/cais/internal/nginx"
 	"github.com/trdSystemDev/cais/internal/notify"
 	"github.com/trdSystemDev/cais/internal/sysstat"
 )
@@ -91,6 +92,14 @@ type Deps struct {
 	ContainerNetworks func(ctx context.Context, name string) ([]string, bool)
 	// PruneBuildCache e a limpeza diaria do cache de build.
 	PruneBuildCache func(ctx context.Context) error
+	// NginxPaths, RunHost e ProbeHTTPS sao o nginx da VPS (cais nginx
+	// publish): as pastas do nginx e do certbot, um programa do host
+	// (nginx, systemctl, certbot) e o codigo HTTP do dominio pelo nginx
+	// (127.0.0.1:443 com o nome no TLS). Padrao: /etc/nginx e
+	// /etc/letsencrypt, exec e um GET de verdade.
+	NginxPaths nginx.Paths
+	RunHost    nginx.Runner
+	ProbeHTTPS func(ctx context.Context, domain string) (int, error)
 
 	// BrevoURL troca a API de e-mail da Brevo (testes); vazio e a Brevo.
 	BrevoURL string
@@ -176,6 +185,10 @@ type Core struct {
 	// appsCheck serializa o CheckApps: duas checagens juntas (fim de dois
 	// deploys) publicariam fora de ordem e a mais velha apagaria a nova
 	appsCheck sync.Mutex
+	// nginxMu: uma troca de site no nginx por vez (o reload e da VPS toda)
+	nginxMu sync.Mutex
+	// nginxWait e a espera entre o reload do nginx e o teste do dominio
+	nginxWait time.Duration
 	// autoErrs e o ultimo erro da consulta do deploy automatico por app
 	// (pra registrar no log so quando muda); protegido por mu
 	autoErrs map[string]string
@@ -339,6 +352,15 @@ func New(d Deps) *Core {
 	if d.PruneBuildCache == nil {
 		d.PruneBuildCache = docker.PruneBuildCache
 	}
+	if d.NginxPaths.Nginx == "" {
+		d.NginxPaths = nginx.DefaultPaths
+	}
+	if d.RunHost == nil {
+		d.RunHost = runHost
+	}
+	if d.ProbeHTTPS == nil {
+		d.ProbeHTTPS = probeHTTPS
+	}
 	if d.Hostname == nil {
 		d.Hostname = os.Hostname
 	}
@@ -399,7 +421,7 @@ func New(d Deps) *Core {
 			return sysstat.Read("/proc", "/", dataDir, "/var/lib/docker")
 		}
 	}
-	c := &Core{deps: d, subs: map[int]chan State{}, builds: apps.NewBuildQueue(1)}
+	c := &Core{deps: d, subs: map[int]chan State{}, builds: apps.NewBuildQueue(1), nginxWait: 3 * time.Second}
 	c.builds.Waiting = c.setBuildQueued
 	return c
 }

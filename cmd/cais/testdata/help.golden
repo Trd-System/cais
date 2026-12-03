@@ -63,6 +63,10 @@ Buckets (no Garage da infra):
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
+Nginx da VPS (migracao, com o proxy do cais atras dele):
+  cais nginx list                    dominios dos apps e como cada um esta no nginx
+  cais nginx publish <dominio>       leva o dominio pro cais no nginx (site, certificado, reload)
+
 Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
   cais backup status                 configuracao, proximo e ultimo backup
   cais backup provider google|onedrive
@@ -180,6 +184,10 @@ Buckets (no Garage da infra):
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
+
+Nginx da VPS (migracao, com o proxy do cais atras dele):
+  cais nginx list                    dominios dos apps e como cada um esta no nginx
+  cais nginx publish <dominio>       leva o dominio pro cais no nginx (site, certificado, reload)
 
 Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
   cais backup status                 configuracao, proximo e ultimo backup
@@ -849,6 +857,41 @@ pra confirmar.
 
 Flags:
   -yes   nao pede confirmacao
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais nginx -h
+Nginx da VPS (migracao, com o proxy do cais atras dele):
+  cais nginx list                    dominios dos apps e como cada um esta no nginx
+  cais nginx publish <dominio>       leva o dominio pro cais no nginx (site, certificado, reload)
+
+Detalhes: cais nginx <comando> -h.
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais nginx list -h
+Uso: cais nginx list
+
+Dominios dos apps e como cada um esta no nginx.
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais nginx publish -h
+Uso: cais nginx publish <dominio>
+
+Leva o dominio pro cais no nginx (site, certificado, reload).
+
+So com o proxy do cais atras do nginx da VPS (Infra > proxy > Portas: Outro
+proxy). Escreve o site do dominio no nginx repassando pro Traefik, emite o
+certificado do nginx com o certbot se ainda nao ha e recarrega. O site
+antigo do dominio fica em /etc/nginx/sites-available/<dominio>.conf.antes-do-cais.
+Se o nginx -t recusa ou o certbot falha, o site anterior volta.
+
+O dominio tem que ser de um app do cais no ar (ou o do S3): faca o deploy
+do app, importe os dados e depois publique.
+
+Exemplos:
+  cais nginx list
+  cais nginx publish loja.exemplo.com.br
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 

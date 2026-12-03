@@ -59,6 +59,11 @@ devolve os itens com problema primeiro, cada um com o conserto. Ela so le:
 corrigir, preparar a VPS, fechar o SSH, reiniciar e atualizar ficam com o
 usuario, na TUI (Setup > Seguranca). Diga o que falta e onde corrigir.
 
+Migracao com o nginx da VPS na frente (o proxy do cais atras dele): depois
+do deploy do app no cais (e da importacao dos dados), nginx_publish leva o
+dominio pro cais; nginx_sites mostra quais dominios ainda estao no site
+antigo. Derrubar o compose antigo fica com o usuario.
+
 Excluir app, banco ou bucket, o Setup da VPS e ligar ou desligar
 servicos (Postgres, MySQL, Garage) nao estao disponiveis aqui, de proposito:
 peca ao usuario pra fazer pela TUI ou pelo CLI do cais. Se database_create ou
@@ -165,6 +170,9 @@ type (
 	}
 	bucketArgs struct {
 		Name string `json:"name" jsonschema:"nome do bucket: 3 a 63 minusculas, numeros e -"`
+	}
+	nginxArgs struct {
+		Domain string `json:"domain" jsonschema:"dominio de um app do cais no ar (como em nginx_sites), ex: app.exemplo.com.br"`
 	}
 	bucketLinkArgs struct {
 		App    string `json:"app" jsonschema:"nome do app"`
@@ -277,6 +285,23 @@ func (t tools) registerRead(s *mcp.Server) {
 				list = []core.BucketInfo{}
 			}
 			return nil, list, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "nginx_sites", Annotations: readOnly(),
+		Description: "Com o proxy do cais atras do nginx da VPS (migracao): cada dominio dos apps do cais (e o do S3) e como esta no nginx. " +
+			"state cais: o nginx repassa pro Traefik (pronto); outro: um site de fora do cais (o app antigo) ainda atende; vazio: nenhum site, o dominio nao chega. " +
+			"others: outros arquivos do nginx que tambem declaram o dominio."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*mcp.CallToolResult, core.NginxSites, error) {
+			list, err := t.api.NginxSites(ctx)
+			return nil, list, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "nginx_publish", Annotations: action(),
+		Description: "Poe um dominio de um app do cais no nginx da VPS, repassando pro Traefik (so com o proxy do cais atras do nginx). " +
+			"Troca o site antigo do dominio (guardado como <dominio>.conf.antes-do-cais), emite o certificado do nginx (certbot) se falta e recarrega; " +
+			"se algo falha, o site anterior volta. Use depois do deploy do app novo e da importacao dos dados: a partir dai o dominio vai pro cais. " +
+			"Devolve o codigo HTTP de https://<dominio>/ e avisos (outro site com o mesmo dominio, renovacao do certificado)."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in nginxArgs) (*mcp.CallToolResult, core.NginxPublish, error) {
+			res, err := t.api.PublishNginx(ctx, in.Domain)
+			return nil, res, err
 		})
 }
 

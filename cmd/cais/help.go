@@ -385,6 +385,22 @@ pra confirmar.
 Flags:
   -yes   nao pede confirmacao`},
 	}},
+	{title: "Nginx da VPS (migracao, com o proxy do cais atras dele):", group: "nginx", cmds: []command{
+		{name: "nginx list", usage: "nginx list", short: "dominios dos apps e como cada um esta no nginx"},
+		{name: "nginx publish", usage: "nginx publish <dominio>", short: "leva o dominio pro cais no nginx (site, certificado, reload)", long: `
+So com o proxy do cais atras do nginx da VPS (Infra > proxy > Portas: Outro
+proxy). Escreve o site do dominio no nginx repassando pro Traefik, emite o
+certificado do nginx com o certbot se ainda nao ha e recarrega. O site
+antigo do dominio fica em /etc/nginx/sites-available/<dominio>.conf.antes-do-cais.
+Se o nginx -t recusa ou o certbot falha, o site anterior volta.
+
+O dominio tem que ser de um app do cais no ar (ou o do S3): faca o deploy
+do app, importe os dados e depois publique.
+
+Exemplos:
+  cais nginx list
+  cais nginx publish loja.exemplo.com.br`},
+	}},
 	{title: "Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):", group: "backup", cmds: []command{
 		{name: "backup status", usage: "backup status", short: "configuracao, proximo e ultimo backup", long: `
 Mostra a configuracao, o proximo e o ultimo backup, e o que fica de fora:

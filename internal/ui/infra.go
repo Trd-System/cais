@@ -46,7 +46,9 @@ func (m *model) stacksCmd() tea.Cmd {
 }
 
 // busy diz se ha uma mudanca sendo aplicada (daqui, do CLI ou do MCP).
-func (m *model) busy() bool { return m.toggling != "" || m.controlling != "" || m.state.Setup.Running }
+func (m *model) busy() bool {
+	return m.toggling != "" || m.controlling != "" || m.state.Setup.Running || m.nginx.busy != ""
+}
 
 // toggle liga ou desliga um servico. O core grava a config e aplica; o
 // andamento chega pelo estado.
@@ -394,7 +396,7 @@ func runningStep(s core.Setup) string {
 
 func (m *model) infraClick(msg tea.MouseMsg) tea.Cmd {
 	if m.zones.Get("infra-refresh").InBounds(msg) && !m.state.Infra.Checking {
-		return tea.Batch(m.stacksCmd(), m.syncInfraLogs(true))
+		return tea.Batch(m.stacksCmd(), m.syncInfraLogs(true), m.nginxRefresh())
 	}
 	for i, s := range infraSections {
 		if m.zones.Get("infra-sec:" + s).InBounds(msg) {
@@ -470,7 +472,7 @@ func (m *model) infraKey(msg tea.KeyPressMsg) tea.Cmd {
 	n := len(infraOrder())
 	switch k {
 	case "r":
-		return tea.Batch(m.stacksCmd(), m.setup.planCmd(), m.syncInfraLogs(true))
+		return tea.Batch(m.stacksCmd(), m.setup.planCmd(), m.syncInfraLogs(true), m.nginxRefresh())
 	case "a":
 		return m.apply(infraOrder()[m.infraSel])
 	case "down":

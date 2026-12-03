@@ -491,6 +491,14 @@ func (c *Client) Buckets(ctx context.Context) ([]core.BucketInfo, error) {
 	return result[[]core.BucketInfo](c, ctx, MethodBuckets, nil)
 }
 
+func (c *Client) NginxSites(ctx context.Context) (core.NginxSites, error) {
+	return result[core.NginxSites](c, ctx, MethodNginxSites, nil)
+}
+
+func (c *Client) PublishNginx(ctx context.Context, domain string) (core.NginxPublish, error) {
+	return result[core.NginxPublish](c, ctx, MethodNginxPublish, nginxParams{Domain: domain})
+}
+
 func (c *Client) LinkAppBucket(ctx context.Context, app, bucket string) error {
 	return c.call(ctx, MethodAppBucketLink, appBucketParams{App: app, Bucket: bucket}, nil)
 }

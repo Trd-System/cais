@@ -100,6 +100,7 @@ type model struct {
 	apps        *appsPage
 	db          *dbPanel   // Novo banco, na aba Infra
 	svc         *svcConfig // config do servico (proxy, Garage), na aba Infra
+	nginx       nginxPanel // dominios no nginx da VPS (card do proxy, atras do nginx)
 	bk          *bkPanel   // Backups, na aba Setup
 
 	selectionGeneration uint64
@@ -375,6 +376,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onServiceDone(msg)
 	case serviceCtlMsg:
 		return m, m.onServiceCtl(msg)
+	case nginxSitesMsg:
+		m.onNginxSites(msg)
+		return m, nil
+	case nginxPublishMsg:
+		return m, m.onNginxPublish(msg)
 	case svcConfigSavedMsg:
 		return m, m.onSvcConfigSaved(msg)
 	case appLogsMsg:
@@ -431,7 +437,7 @@ func (m *model) setTab(i int) tea.Cmd {
 	m.tab = i
 	if i == tabInfra && !m.state.Infra.Checking {
 		// o plano diz qual servico ligado tem config salva pra aplicar
-		return tea.Batch(m.stacksCmd(), m.setup.planCmd(), m.syncInfraPanels(), m.syncInfraLogs(true))
+		return tea.Batch(m.stacksCmd(), m.setup.planCmd(), m.syncInfraPanels(), m.syncInfraLogs(true), m.nginxRefresh())
 	}
 	if i == tabSetup {
 		return m.backupRefreshCmd()

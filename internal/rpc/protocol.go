@@ -86,6 +86,8 @@ const (
 	MethodBackupRun        = "backup.run"
 	MethodBackupFiles      = "backup.files"
 	MethodBackupRestore    = "backup.restore" // params: core.RestoreRequest
+	MethodNginxSites       = "nginx.sites"
+	MethodNginxPublish     = "nginx.publish" // params: nginxParams
 
 	// NotifyState e a notificacao enviada a cada mudanca de estado depois
 	// de um state.subscribe.
@@ -194,6 +196,10 @@ type appDBParams struct {
 
 type bucketParams struct {
 	Name string `json:"name"`
+}
+
+type nginxParams struct {
+	Domain string `json:"domain"`
 }
 
 type appBucketParams struct {

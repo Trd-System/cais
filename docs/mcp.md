@@ -56,10 +56,12 @@ As ferramentas chamam as mesmas acoes da TUI e do CLI, com as mesmas regras
 
 - ler: `status`, `security_check`, `infra_status`, `infra_logs`, `apps_list`,
   `app_logs`, `app_guide`, `app_env_get` (so os nomes),
-  `databases_list`, `buckets_list`, `app_promote_check`;
+  `databases_list`, `buckets_list`, `app_promote_check`, `nginx_sites`;
 - agir: `app_create`, `app_update`, `app_deploy`, `app_rollback`, `app_promote`, `app_restart`, `app_stop`,
   `app_env_set` (senhas inclusive), `database_create`, `bucket_create`,
-  `app_link_database`/`app_unlink_database`, `app_link_bucket`/`app_unlink_bucket`.
+  `app_link_database`/`app_unlink_database`, `app_link_bucket`/`app_unlink_bucket`,
+  `nginx_publish` (migracao atras do nginx: leva o dominio de um app do cais
+  pro Traefik, com o site antigo guardado; veja [setup](setup.md#migrar-de-um-nginx-app-por-app)).
 
 **"Esta tudo certo com a VPS?"**: o `security_check` roda a checagem de
 seguranca na hora (a mesma do Checar de novo da TUI) e devolve so ela: o

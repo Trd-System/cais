@@ -349,7 +349,11 @@ var handlers = map[string]handler{
 	MethodAppDBUnlink: do(func(a core.API, ctx context.Context, p appDBParams) error {
 		return a.UnlinkAppDatabase(ctx, p.App, p.Engine, p.Name)
 	}),
-	MethodBuckets:      get(core.API.Buckets),
+	MethodBuckets:    get(core.API.Buckets),
+	MethodNginxSites: get(core.API.NginxSites),
+	MethodNginxPublish: call(func(a core.API, ctx context.Context, p nginxParams) (core.NginxPublish, error) {
+		return a.PublishNginx(ctx, p.Domain)
+	}),
 	MethodBucketCreate: call(core.API.CreateBucket),
 	MethodBucketDelete: do(func(a core.API, ctx context.Context, p bucketParams) error {
 		return a.DeleteBucket(ctx, p.Name)

@@ -19,6 +19,8 @@ import (
 	"github.com/trdSystemDev/cais/internal/core"
 	"github.com/trdSystemDev/cais/internal/docker"
 	"github.com/trdSystemDev/cais/internal/host"
+	"github.com/trdSystemDev/cais/internal/nginx"
+	"github.com/trdSystemDev/cais/internal/nginx/nginxtest"
 	"github.com/trdSystemDev/cais/internal/ptyio"
 	"github.com/trdSystemDev/cais/internal/rpc"
 	"github.com/trdSystemDev/cais/internal/stacks"
@@ -42,6 +44,9 @@ func missingChecker(context.Context) docker.Status {
 func testCore(t *testing.T, check func(context.Context) docker.Status) (*core.Core, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
 	root := t.TempDir()
+	for _, d := range []string{"sites-available", "sites-enabled", "conf.d"} {
+		os.MkdirAll(filepath.Join(root, "nginx", d), 0o755)
+	}
 	var ups, pss atomic.Int32
 	// Parar deixa os containers da stack parados ate o proximo up
 	var mu sync.Mutex
@@ -53,6 +58,16 @@ func testCore(t *testing.T, check func(context.Context) docker.Status) (*core.Co
 		CheckDocker: check,
 		// nunca o systemd-run de verdade nos testes
 		SelfUpdate: func(context.Context, string, string) error { return errors.New("sem atualizar nos testes") },
+		// o nginx da VPS: pastas temporarias e programas de mentira (o
+		// certbot "emite" o certificado), nunca o /etc/nginx
+		NginxPaths: nginx.Paths{Nginx: filepath.Join(root, "nginx"), LetsEncrypt: filepath.Join(root, "letsencrypt")},
+		RunHost: func(_ context.Context, name string, args ...string) (string, error) {
+			if name == "certbot" && len(args) > 3 && args[0] == "certonly" {
+				nginxtest.WriteCert(t, filepath.Join(root, "letsencrypt"), args[3], time.Now().Add(90*24*time.Hour), args[3])
+			}
+			return "", nil
+		},
+		ProbeHTTPS: func(context.Context, string) (int, error) { return 200, nil },
 		// a VPS da aba Seguranca: o Corrigir liga o firewall e o Preparar
 		// VPS acerta o SSH (e fica esperando a confirmacao)
 		CheckHost: func(context.Context) []host.Item {
@@ -1023,5 +1038,36 @@ func TestInfraGeralRolaComMuitosBancos(t *testing.T) {
 	m.Update(tea.MouseWheelMsg{X: card.StartX + 2, Y: card.StartY, Button: tea.MouseWheelDown})
 	if m.infraSel == sel {
 		t.Fatal("a roda nos cards nao trocou o servico")
+	}
+}
+
+// Proxy atras do nginx da VPS: o card do proxy lista os dominios do cais e
+// o Publicar leva o do S3 pro cais no nginx (o site antigo vira backup).
+func TestInfraPublicaDominioNoNginx(t *testing.T) {
+	c, _, _ := testCore(t, okChecker)
+	setupDone(t, c, "proxy", "garage")
+	ctx := context.Background()
+	info, _ := c.LoadConfig(ctx)
+	info.Config.Proxy.HTTPPort, info.Config.Proxy.HTTPSPort, info.Config.Proxy.BehindProxy = 8080, 8443, true
+	if err := c.SaveConfig(ctx, info.Config); err != nil {
+		t.Fatal(err)
+	}
+	m := open(t, c)
+	click(t, m, "tab:Infra")
+	click(t, m, "stack:proxy")
+	waitFor(t, m, "Dominios no nginx da VPS")
+	waitFor(t, m, "s3.trd.localhost")
+	waitFor(t, m, "sem site")
+
+	click(t, m, "nginx:s3.trd.localhost")
+	waitFor(t, m, "s3.trd.localhost publicado: https://s3.trd.localhost/ respondeu 200.")
+	waitFor(t, m, "✓ no cais")
+	if sites, _ := c.NginxSites(ctx); len(sites.Sites) != 1 || sites.Sites[0].State != nginx.Cais {
+		t.Fatalf("sites %+v", sites)
+	}
+	// publicado, o botao some
+	m.View()
+	if z := m.zones.Get("nginx:s3.trd.localhost"); z != nil && !z.IsZero() {
+		t.Fatal("o Publicar continuou na tela")
 	}
 }

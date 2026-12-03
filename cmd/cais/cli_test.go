@@ -200,6 +200,20 @@ func TestCLIComandos(t *testing.T) {
 			setup: func(f *coretest.Recorder) { f.SetOut("CreateBucket", core.BucketInfo{Name: "fotos"}) },
 			calls: []string{"CreateBucket"}},
 		{name: "bucket delete -yes", args: "bucket delete fotos -yes", calls: []string{"DeleteBucket"}},
+		{name: "nginx list", args: "nginx list",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("NginxSites", core.NginxSites{BehindProxy: true, Sites: []core.NginxSite{
+					{Domain: "loja.exemplo.com.br", App: "loja", State: "outro", Others: []string{"proxy-reverso.conf"}},
+					{Domain: "s3.exemplo.com.br"}}})
+			},
+			calls: []string{"NginxSites"}, out: []string{"loja.exemplo.com.br", "site antigo (tambem em proxy-reverso.conf)", "(S3)", "sem site"}},
+		{name: "nginx publish", args: "nginx publish loja.exemplo.com.br",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("PublishNginx", core.NginxPublish{Domain: "loja.exemplo.com.br", Backup: "/etc/nginx/sites-available/loja.exemplo.com.br.conf.antes-do-cais", Status: 302})
+			},
+			calls: []string{"PublishNginx"}, out: []string{"site antigo guardado em", "loja.exemplo.com.br publicado: https://loja.exemplo.com.br/ -> 302"}},
+		{name: "nginx publish sem dominio", args: "nginx publish", code: 1, errOut: []string{"uso: cais nginx publish"}, noCalls: true},
+		{name: "nginx sem subcomando", args: "nginx", code: 1, noCalls: true},
 
 		// servicos e setup
 		{name: "service sem acao", args: "service proxy", code: 1, noCalls: true},

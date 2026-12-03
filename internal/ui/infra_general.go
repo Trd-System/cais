@@ -86,7 +86,7 @@ func (m *model) serviceActions(st core.StackStatus) []string {
 			ids = append(ids, "console:"+st.Name)
 		}
 	}
-	return ids
+	return append(ids, m.nginxActions(st)...)
 }
 
 // cfgIDs sao os campos da config do servico (proxy, Garage), se tiver.
@@ -167,6 +167,8 @@ func (m *model) pressAction(id string) tea.Cmd {
 		return m.controlService(name, core.ServiceRestart)
 	case "console":
 		return m.openConsole(name)
+	case "nginx":
+		return m.publishNginx(name)
 	}
 	return nil
 }
@@ -198,6 +200,13 @@ func (m *model) syncInfraPanels() tea.Cmd {
 	}
 	if n := len(m.serviceActions(st)); !m.infraInSub && m.infraFocus >= n {
 		m.infraFocus = max(0, n-1)
+	}
+	switch shown := m.nginxShown(st); {
+	case shown && !m.nginx.asked:
+		m.nginx.asked = true
+		cmd = tea.Batch(cmd, m.nginxSitesCmd())
+	case !shown:
+		m.nginx.asked = false
 	}
 	return cmd
 }
@@ -252,6 +261,9 @@ func (m *model) viewInfraGeneral(w, h int) string {
 	}
 	parts := []string{"  "}
 	for _, id := range m.serviceActions(st) {
+		if strings.HasPrefix(id, "nginx:") {
+			continue // na secao dos dominios, embaixo
+		}
 		var label string
 		var k btnKind
 		switch kind, _, _ := strings.Cut(id, ":"); kind {
@@ -304,6 +316,9 @@ func (m *model) viewInfraGeneral(w, h int) string {
 
 	if st.Name == "garage" && st.Enabled {
 		b.WriteString(wrap.Foreground(t.warn).Render("Os arquivos dos buckets nao entram no backup do cais.") + "\n")
+	}
+	if m.nginxShown(st) {
+		b.WriteString("\n" + m.viewNginx(inner, focusID))
 	}
 	var subs []string
 	if m.svc.shown {

@@ -200,68 +200,44 @@ dominio dele pro Traefik do cais, que entrega pro container.
    o docker publica por cima do `ufw`) e o Traefik aceita o `X-Forwarded-For`
    do nginx, pros apps verem o IP de quem acessa.
 
-2. Faca o deploy do app no cais e troque o site dele no nginx. Se o compose
-   antigo usa o mesmo nome de projeto que o app (o `name:` dele, ou o nome
-   da pasta), o deploy recusa antes do build e nao toca no app antigo: o up
-   trocaria os containers dele e apagaria os que sobram (o banco). Importe
-   os dados, derrube o antigo (`docker compose -p <nome> down`, os volumes
-   ficam) e faca o deploy; ou crie o app com outro nome.
+2. Faca o deploy do app no cais. Se o compose antigo usa o mesmo nome de
+   projeto que o app (o `name:` dele, ou o nome da pasta), o deploy recusa
+   antes do build e nao toca no app antigo: o up trocaria os containers dele
+   e apagaria os que sobram (o banco). Importe os dados, derrube o antigo
+   (`docker compose -p <nome> down`, os volumes ficam) e faca o deploy; ou
+   crie o app com outro nome.
 
-   O site no nginx:
+3. Leve o dominio pro cais no nginx: na Infra, card do **proxy**, secao
+   **Dominios no nginx da VPS**, botao **Publicar** do dominio; ou pelo CLI
+   (ou pelo MCP, `nginx_publish`):
 
-   ```nginx
-   server {
-       listen 443 ssl;
-       server_name app.exemplo.com.br;
-       # ssl_certificate ... (o do nginx continua)
-
-       client_max_body_size 0;
-       location / {
-           proxy_pass https://127.0.0.1:8443;
-           proxy_ssl_server_name on;          # o Traefik escolhe o app pelo nome
-           proxy_ssl_name $host;
-           proxy_set_header Host $host;
-           proxy_set_header X-Real-IP $remote_addr;
-           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-           proxy_set_header X-Forwarded-Proto https;
-           proxy_http_version 1.1;            # websocket
-           proxy_set_header Upgrade $http_upgrade;
-           proxy_set_header Connection $connection_upgrade;
-           proxy_read_timeout 30m;
-       }
-   }
-
-   server {
-       listen 80;
-       server_name app.exemplo.com.br;
-       # o certbot do nginx acha o arquivo dele; o resto vai pro Traefik
-       location /.well-known/acme-challenge/ {
-           root /var/www/certbot;             # a pasta do seu certbot
-           try_files $uri @cais;
-       }
-       location @cais {
-           proxy_pass http://127.0.0.1:8080;
-           proxy_set_header Host $host;
-       }
-       location / { return 301 https://$host$request_uri; }
-   }
+   ```sh
+   cais nginx list                          # dominios dos apps e como estao no nginx
+   cais nginx publish app.exemplo.com.br
    ```
 
-   O `$connection_upgrade` vem do `map` padrao de websocket no `http {}`:
+   O cais escreve `/etc/nginx/sites-available/<dominio>.conf` (com o link em
+   `sites-enabled`), repassando pro Traefik; o site antigo com esse nome fica
+   em `<dominio>.conf.antes-do-cais`. Se ainda nao ha certificado do nginx pro
+   dominio, sobe so a porta 80 e emite com `certbot certonly --nginx`; um
+   certificado que ja existe (mesmo com outro nome, como `<dominio>-0001`) e
+   reaproveitado. `nginx -t` antes de cada reload; se ele recusa ou o
+   certbot falha, o site anterior volta. No fim, um GET em
+   `https://<dominio>/` pelo nginx diz o codigo.
 
-   ```nginx
-   map $http_upgrade $connection_upgrade { default upgrade; '' close; }
-   ```
+   So publica dominio de app do cais no ar (ou o do S3): o resto do nginx
+   (outros sites, o Jenkins) fica como esta. Outro arquivo do nginx que
+   tambem declara o dominio no `server_name` e avisado, nao mexido: o nginx
+   usa so um, desative o antigo. Precisa do `nginx` e do `certbot` (com o
+   plugin `python3-certbot-nginx`) na VPS.
 
-   Repasse so o `/.well-known/acme-challenge/` da porta 80, nunca o site
-   todo: com HTTPS fora da 443 o Traefik redirecionaria o navegador pra
-   `https://site:8443`. Esse repasse e o que deixa o Let's Encrypt emitir o
-   certificado do cais ja durante a migracao; sem ele, as tentativas falham
-   e, depois de 5 falhas numa hora, o Let's Encrypt bloqueia o dominio por
-   uma hora.
-
-3. `nginx -t && systemctl reload nginx`, e o app ja esta no cais. Repita
-   pros outros.
+   O site do cais repassa a porta 80 so no `/.well-known/acme-challenge/`
+   (o resto vira HTTPS), nunca o site todo: com HTTPS fora da 443 o Traefik
+   redirecionaria o navegador pra `https://site:8443`. Esse repasse e o que
+   deixa o Let's Encrypt emitir o certificado do cais ja durante a
+   migracao, pra virada. O `$connection_upgrade` (websocket) vem do `map`
+   padrao, que o cais cria em `conf.d/connection-upgrade.conf` se o nginx
+   nao tem.
 
 4. Com todos migrados, a virada: desligue o nginx e volte o proxy pras
    80/443, sem o atras do nginx. O Traefik ja tem os certificados, entao a
