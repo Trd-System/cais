@@ -128,9 +128,10 @@ func (m *model) setInfraPos(i int) tea.Cmd {
 		m.infraInSub, m.infraFocus = false, i
 		m.db.blur()
 		m.svc.blur()
-		return nil
+		return m.nginxFocus(actions[i])
 	}
 	m.infraInSub = true
+	m.nginx.input.Blur()
 	i -= len(actions)
 	if cfg := len(m.cfgIDs()); i < cfg {
 		m.db.blur()
@@ -148,6 +149,7 @@ func (m *model) leaveInfraForm() {
 	m.infraForm, m.infraInSub, m.infraFocus = false, false, 0
 	m.db.blur()
 	m.svc.blur()
+	m.nginx.input.Blur()
 }
 
 // pressAction e o clique ou enter num botao do servico.
@@ -169,6 +171,8 @@ func (m *model) pressAction(id string) tea.Cmd {
 		return m.openConsole(name)
 	case "nginx":
 		return m.publishNginx(name)
+	case nginxGoID:
+		return m.publishNginx(m.nginx.input.Value())
 	}
 	return nil
 }
@@ -261,7 +265,7 @@ func (m *model) viewInfraGeneral(w, h int) string {
 	}
 	parts := []string{"  "}
 	for _, id := range m.serviceActions(st) {
-		if strings.HasPrefix(id, "nginx:") {
+		if strings.HasPrefix(id, "nginx") {
 			continue // na secao dos dominios, embaixo
 		}
 		var label string

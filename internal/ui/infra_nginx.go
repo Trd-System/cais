@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -14,7 +15,14 @@ import (
 
 // Nginx da VPS (migracao com o proxy do cais atras dele): no card do proxy,
 // a lista dos dominios dos apps e o botao Publicar dos que ainda nao chegam
-// no cais pelo nginx (o que o nginx-cais.sh fazia a mao).
+// no cais pelo nginx (o que o nginx-cais.sh fazia a mao). O campo Dominio
+// publica qualquer um (o app pode subir depois).
+
+// ids do campo e do botao de publicar o dominio digitado
+const (
+	nginxNewID = "nginx-new"
+	nginxGoID  = "nginx-go"
+)
 
 type nginxPanel struct {
 	sites  core.NginxSites
@@ -27,6 +35,28 @@ type nginxPanel struct {
 	busy    string // dominio sendo publicado
 	msg     string
 	msgKind string // ok, danger, warn
+	input   *textinput.Model
+}
+
+func newNginxInput() *textinput.Model {
+	ti := textinput.New()
+	ti.Prompt = ""
+	ti.Placeholder = "ex: app.exemplo.com.br"
+	ti.CharLimit = 253
+	ti.SetWidth(30)
+	return &ti
+}
+
+// nginxTyping: o foco esta no campo do dominio (as teclas vao pra ele).
+func (m *model) nginxTyping() bool { return m.nginx.input.Focused() }
+
+// nginxFocus foca o campo se id e ele (o foco dos botoes do servico mudou).
+func (m *model) nginxFocus(id string) tea.Cmd {
+	if id == nginxNewID {
+		return m.nginx.input.Focus()
+	}
+	m.nginx.input.Blur()
+	return nil
 }
 
 type nginxSitesMsg struct {
@@ -60,13 +90,14 @@ func (m *model) nginxSitesCmd() tea.Cmd {
 	}
 }
 
-// nginxActions sao os botoes Publicar (dominios que nao estao no cais),
-// depois dos botoes do servico: entram no Tab como eles.
+// nginxActions sao o campo do dominio, o Publicar dele e os botoes
+// Publicar (dominios dos apps que nao estao no cais), depois dos botoes do
+// servico: entram no Tab como eles.
 func (m *model) nginxActions(st core.StackStatus) []string {
 	if !m.nginxShown(st) {
 		return nil
 	}
-	var ids []string
+	ids := []string{nginxNewID, nginxGoID}
 	for _, s := range m.nginx.sites.Sites {
 		if s.State != nginx.Cais {
 			ids = append(ids, "nginx:"+s.Domain)
@@ -76,7 +107,15 @@ func (m *model) nginxActions(st core.StackStatus) []string {
 }
 
 func (m *model) publishNginx(domain string) tea.Cmd {
+	domain = strings.ToLower(strings.TrimSpace(domain))
 	if m.busy() {
+		return nil
+	}
+	if !nginx.ValidDomain(domain) {
+		m.nginx.msgKind, m.nginx.msg = "danger", "Digite o dominio (ex: app.exemplo.com.br), sem https:// nem barra."
+		if domain == "" {
+			m.nginx.msg = "Digite o dominio no campo Dominio."
+		}
 		return nil
 	}
 	m.nginx.busy = domain
@@ -102,6 +141,9 @@ func (m *model) onNginxPublish(msg nginxPublishMsg) tea.Cmd {
 		fmt.Fprintf(&b, "%s publicado, mas o teste falhou: %s", msg.res.Domain, firstLine(msg.res.ProbeError))
 	default:
 		m.nginx.msgKind = "ok"
+		if msg.res.Domain == strings.ToLower(strings.TrimSpace(m.nginx.input.Value())) {
+			m.nginx.input.SetValue("")
+		}
 		fmt.Fprintf(&b, "%s publicado: https://%s/ respondeu %d.", msg.res.Domain, msg.res.Domain, msg.res.Status)
 	}
 	for _, w := range msg.res.Warnings {
@@ -139,6 +181,29 @@ func (m *model) viewNginx(w int, focusID string) string {
 	b.WriteString(wrap.Inherit(muted).Render("O nginx segura as portas 80/443 e repassa pro cais so os dominios publicados aqui. "+
 		"Publicar troca o site antigo do dominio (guardado como .antes-do-cais), emite o certificado do nginx se falta e recarrega; "+
 		"se algo falha, o site anterior volta. Publique depois do deploy e da importacao dos dados.") + "\n\n")
+	{
+		label := "  " + lipgloss.NewStyle().Width(10).Render("Dominio")
+		if focusID == nginxNewID {
+			label = t.fg(t.accent).Bold(true).Render("› ") + t.fg(t.accent).Bold(true).Width(10).Render("Dominio")
+		}
+		btnLabel, k := "Publicar", btnNormal
+		if m.nginx.busy != "" && m.nginx.busy == strings.ToLower(strings.TrimSpace(m.nginx.input.Value())) {
+			btnLabel = "Publicando..."
+		}
+		if m.busy() {
+			k = btnOff
+		}
+		b.WriteString(m.zones.Mark(nginxNewID, label+t.input(m.nginx.input, 30)) + "  " +
+			m.zones.Mark(nginxGoID, t.button(btnLabel, k, focusID == nginxGoID)) + "\n")
+		b.WriteString(muted.Render("  qualquer dominio com o DNS nesta VPS; os dos apps do cais estao abaixo") + "\n\n")
+	}
+	if m.nginx.msg != "" {
+		c := map[string]lipgloss.Style{"ok": t.fg(t.ok), "danger": t.fg(t.danger)}[m.nginx.msgKind]
+		if m.nginx.msgKind != "ok" && m.nginx.msgKind != "danger" {
+			c = t.fg(t.warn)
+		}
+		b.WriteString(wrap.Inherit(c).Render(m.nginx.msg) + "\n\n")
+	}
 	switch {
 	case m.nginx.err != "":
 		b.WriteString(wrap.Foreground(t.danger).Render(m.nginx.err) + "\n")
@@ -182,13 +247,6 @@ func (m *model) viewNginx(w int, focusID string) string {
 			line += "  " + m.zones.Mark(id, t.button(label, k, id == focusID))
 		}
 		b.WriteString(truncate(line, w) + "\n")
-	}
-	if m.nginx.msg != "" {
-		c := map[string]lipgloss.Style{"ok": t.fg(t.ok), "danger": t.fg(t.danger)}[m.nginx.msgKind]
-		if m.nginx.msgKind != "ok" && m.nginx.msgKind != "danger" {
-			c = t.fg(t.warn)
-		}
-		b.WriteString("\n" + wrap.Inherit(c).Render(m.nginx.msg) + "\n")
 	}
 	return b.String()
 }

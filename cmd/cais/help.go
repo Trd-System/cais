@@ -392,7 +392,9 @@ So com o proxy do cais atras do nginx da VPS (Infra > proxy > Portas: Outro
 proxy). Escreve o site do dominio no nginx repassando pro Traefik, emite o
 certificado do nginx com o certbot se ainda nao ha e recarrega. O site
 antigo do dominio fica em /etc/nginx/sites-available/<dominio>.conf.antes-do-cais.
-Se o nginx -t recusa ou o certbot falha, o site anterior volta.
+Se o nginx -t recusa ou o certbot falha, o site anterior volta. Qualquer
+dominio com o DNS na VPS; o que nenhum app do cais atende ainda e
+publicado com aviso (o Traefik responde 404 ate o deploy).
 
 O dominio tem que ser de um app do cais no ar (ou o do S3): faca o deploy
 do app, importe os dados e depois publique.

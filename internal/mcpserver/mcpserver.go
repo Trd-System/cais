@@ -172,7 +172,7 @@ type (
 		Name string `json:"name" jsonschema:"nome do bucket: 3 a 63 minusculas, numeros e -"`
 	}
 	nginxArgs struct {
-		Domain string `json:"domain" jsonschema:"dominio de um app do cais no ar (como em nginx_sites), ex: app.exemplo.com.br"`
+		Domain string `json:"domain" jsonschema:"o dominio, ex: app.exemplo.com.br (os dos apps estao em nginx_sites)"`
 	}
 	bucketLinkArgs struct {
 		App    string `json:"app" jsonschema:"nome do app"`
@@ -295,9 +295,10 @@ func (t tools) registerRead(s *mcp.Server) {
 			return nil, list, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "nginx_publish", Annotations: action(),
-		Description: "Poe um dominio de um app do cais no nginx da VPS, repassando pro Traefik (so com o proxy do cais atras do nginx). " +
+		Description: "Poe um dominio no nginx da VPS, repassando pro Traefik (so com o proxy do cais atras do nginx). " +
 			"Troca o site antigo do dominio (guardado como <dominio>.conf.antes-do-cais), emite o certificado do nginx (certbot) se falta e recarrega; " +
 			"se algo falha, o site anterior volta. Use depois do deploy do app novo e da importacao dos dados: a partir dai o dominio vai pro cais. " +
+			"Qualquer dominio com o DNS na VPS; o que nenhum app do cais atende ainda vira aviso (o Traefik responde 404 ate o deploy). " +
 			"Devolve o codigo HTTP de https://<dominio>/ e avisos (outro site com o mesmo dominio, renovacao do certificado)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in nginxArgs) (*mcp.CallToolResult, core.NginxPublish, error) {
 			res, err := t.api.PublishNginx(ctx, in.Domain)

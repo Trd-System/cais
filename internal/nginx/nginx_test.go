@@ -102,7 +102,7 @@ func TestPublishDominioNovo(t *testing.T) {
 	if f.count("systemctl reload nginx") != 2 {
 		t.Errorf("chamadas: %q", f.calls)
 	}
-	if st, _ := Status(p, f.domain); st != Cais {
+	if st, _ := Status(p, f.domain, 8443); st != Cais {
 		t.Errorf("status %q", st)
 	}
 
@@ -132,7 +132,7 @@ func TestPublishTrocaOSiteAntigo(t *testing.T) {
 	os.WriteFile(filepath.Join(p.LetsEncrypt, "renewal", d+"-0001.conf"), []byte("[renewalparams]\nauthenticator = webroot\n"), 0o644)
 	os.WriteFile(filepath.Join(p.Nginx, "conf.d", "upgrade.conf"), []byte("map $http_upgrade $connection_upgrade { default upgrade; }\n"), 0o644)
 
-	if st, others := Status(p, d); st != Other || len(others) != 1 {
+	if st, others := Status(p, d, 8443); st != Other || len(others) != 1 {
 		t.Fatalf("status antes: %q %v", st, others)
 	}
 	res, err := Publish(context.Background(), p, f.run, d, 8080, 8443, now)
@@ -238,5 +238,38 @@ func TestPublishRecusaSiteAtivoQueNaoELink(t *testing.T) {
 	os.Symlink("../sites-available/"+d+".conf", link)
 	if _, err := Publish(context.Background(), p, f.run, d, 8080, 8443, now); err != nil {
 		t.Errorf("link relativo: %v", err)
+	}
+}
+
+// o site feito a mao no formato do cais (o nginx-cais.sh, sem a marca) ja
+// e do cais: Publicar reescreve sem guardar backup
+func TestStatusSiteDoScriptEDoCais(t *testing.T) {
+	p := newPaths(t)
+	d := "pmiu.exemplo.com.br"
+	f := &fakeHost{t: t, p: p, domain: d}
+	script := "server {\n  listen 443 ssl;\n  server_name " + d + ";\n  location / {\n    proxy_pass https://127.0.0.1:8443;\n  }\n}\n"
+	site := filepath.Join(p.Nginx, "sites-available", d+".conf")
+	os.WriteFile(site, []byte(script), 0o644)
+	os.Symlink(site, filepath.Join(p.Nginx, "sites-enabled", d+".conf"))
+	if st, _ := Status(p, d, 8443); st != Cais {
+		t.Errorf("status %q", st)
+	}
+	// outra porta do Traefik: nao e o cais desta config
+	if st, _ := Status(p, d, 9443); st != Other {
+		t.Errorf("status com outra porta %q", st)
+	}
+	// comentado nao vale
+	os.WriteFile(site, []byte("server { server_name "+d+"; # proxy_pass https://127.0.0.1:8443;\n}\n"), 0o644)
+	if st, _ := Status(p, d, 8443); st != Other {
+		t.Errorf("status comentado %q", st)
+	}
+	os.WriteFile(site, []byte(script), 0o644)
+	writeCert(t, p, d, now.Add(60*24*time.Hour), d)
+	res, err := Publish(context.Background(), p, f.run, d, 8080, 8443, now)
+	if err != nil || res.Backup != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if _, err := os.Stat(site + BackupSuffix); err == nil {
+		t.Error("guardou backup do site do script")
 	}
 }

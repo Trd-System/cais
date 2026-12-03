@@ -102,11 +102,26 @@ func TestNginxSitesEPublicar(t *testing.T) {
 	}
 }
 
+// dominio que nenhum app atende (ainda): publica, com aviso
+func TestPublicarNginxDominioSemApp(t *testing.T) {
+	c, p, _ := newNginxCore(t, true)
+	res, err := c.PublishNginx(context.Background(), "novo.exemplo.com.br")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(res.Warnings, "\n"), "nenhum app do cais") {
+		t.Errorf("avisos: %q", res.Warnings)
+	}
+	if _, err := os.Stat(filepath.Join(p.Nginx, "sites-available", "novo.exemplo.com.br.conf")); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestPublicarNginxRecusa(t *testing.T) {
 	c, p, calls := newNginxCore(t, true)
 	ctx := context.Background()
-	// dominio que nao e do cais (o Jenkins, outro site da VPS): nada muda
-	for _, d := range []string{"trds.com.br", "../../etc/passwd", ""} {
+	// dominio invalido: nada muda
+	for _, d := range []string{"../../etc/passwd", "", "a.com;"} {
 		if _, err := c.PublishNginx(ctx, d); err == nil {
 			t.Errorf("%q: aceitou", d)
 		}

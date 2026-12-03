@@ -92,9 +92,20 @@ var validDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a
 // ValidDomain diz se o nome serve de dominio (e de nome de arquivo).
 func ValidDomain(d string) bool { return len(d) <= 253 && validDomain.MatchString(d) }
 
+// IsCais diz se o site repassa pro Traefik do cais: o escrito pelo cais
+// (com a marca) ou um feito a mao no mesmo formato (o nginx-cais.sh), com
+// proxy_pass pra https://127.0.0.1:<httpsPort>.
+func IsCais(conf []byte, httpsPort int) bool {
+	if bytes.HasPrefix(conf, []byte(Marker)) {
+		return true
+	}
+	return regexp.MustCompile(fmt.Sprintf(`\bproxy_pass\s+https://127\.0\.0\.1:%d\s*;`, httpsPort)).Match(stripComments(conf))
+}
+
 // Status diz se o dominio tem site no nginx (do cais ou de fora) e quais
-// outros arquivos ativos tambem declaram ele no server_name.
-func Status(p Paths, domain string) (State, []string) {
+// outros arquivos ativos tambem declaram ele no server_name. httpsPort e a
+// porta HTTPS do Traefik (o site que repassa pra ela e do cais).
+func Status(p Paths, domain string, httpsPort int) (State, []string) {
 	var others []string
 	st := None
 	files, _ := filepath.Glob(filepath.Join(p.Nginx, "sites-enabled", "*"))
@@ -106,7 +117,7 @@ func Status(p Paths, domain string) (State, []string) {
 		}
 		if f == p.enabled(domain) {
 			st = Other
-			if bytes.HasPrefix(b, []byte(Marker)) {
+			if IsCais(b, httpsPort) {
 				st = Cais
 			}
 			continue
@@ -230,7 +241,7 @@ func Publish(ctx context.Context, p Paths, run Runner, domain string, httpPort, 
 			return res, fmt.Errorf("%s nao e o link pra %s: ajuste a mao (o cais so troca o site de sites-available)", link, site)
 		}
 	}
-	if hadSite && !bytes.HasPrefix(prev, []byte(Marker)) {
+	if hadSite && !IsCais(prev, httpsPort) {
 		backup := site + BackupSuffix
 		if _, err := os.Stat(backup); errors.Is(err, os.ErrNotExist) {
 			if err := os.WriteFile(backup, prev, 0o644); err != nil {
@@ -299,7 +310,7 @@ func Publish(ctx context.Context, p Paths, run Runner, domain string, httpPort, 
 		res.Warnings = append(res.Warnings, fmt.Sprintf("o certificado do nginx renova pelo %s, que nao passa por este site: "+
 			"rode certbot certonly --nginx -d %s --force-renewal (uma vez) pra renovar pelo nginx", a, domain))
 	}
-	if _, others := Status(p, domain); len(others) > 0 {
+	if _, others := Status(p, domain, httpsPort); len(others) > 0 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("outro site do nginx tambem atende %s: %s (o nginx usa so um; desative o antigo)",
 			domain, strings.Join(others, ", ")))
 	}

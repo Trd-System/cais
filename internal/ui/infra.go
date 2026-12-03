@@ -412,8 +412,7 @@ func (m *model) infraClick(msg tea.MouseMsg) tea.Cmd {
 		for i, id := range m.serviceActions(st) {
 			if m.zones.Get(id).InBounds(msg) {
 				m.infraForm = true
-				m.setInfraPos(i)
-				return m.pressAction(id)
+				return tea.Batch(m.setInfraPos(i), m.pressAction(id))
 			}
 		}
 		if m.svc.shown {
@@ -523,9 +522,18 @@ func (m *model) infraFormKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.setInfraPos(m.infraPos() - 1)
 	}
 	if !m.infraInSub {
+		actions := m.serviceActions(m.selectedStack())
+		id := actions[min(m.infraFocus, len(actions)-1)]
+		if id == nginxNewID {
+			if k == "enter" {
+				return m.publishNginx(m.nginx.input.Value())
+			}
+			v, cmd := m.nginx.input.Update(msg)
+			*m.nginx.input = v
+			return cmd
+		}
 		if k == "enter" || k == "space" {
-			actions := m.serviceActions(m.selectedStack())
-			return m.pressAction(actions[min(m.infraFocus, len(actions)-1)])
+			return m.pressAction(id)
 		}
 		return nil
 	}

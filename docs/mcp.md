@@ -60,7 +60,7 @@ As ferramentas chamam as mesmas acoes da TUI e do CLI, com as mesmas regras
 - agir: `app_create`, `app_update`, `app_deploy`, `app_rollback`, `app_promote`, `app_restart`, `app_stop`,
   `app_env_set` (senhas inclusive), `database_create`, `bucket_create`,
   `app_link_database`/`app_unlink_database`, `app_link_bucket`/`app_unlink_bucket`,
-  `nginx_publish` (migracao atras do nginx: leva o dominio de um app do cais
+  `nginx_publish` (migracao atras do nginx: leva um dominio
   pro Traefik, com o site antigo guardado; veja [setup](setup.md#migrar-de-um-nginx-app-por-app)).
 
 **"Esta tudo certo com a VPS?"**: o `security_check` roda a checagem de

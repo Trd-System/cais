@@ -1070,4 +1070,19 @@ func TestInfraPublicaDominioNoNginx(t *testing.T) {
 	if z := m.zones.Get("nginx:s3.trd.localhost"); z != nil && !z.IsZero() {
 		t.Fatal("o Publicar continuou na tela")
 	}
+	// qualquer dominio pelo campo (o numero vai pro campo, nao troca a aba)
+	typeIn(t, m, "nginx-new", "App1.Exemplo.com.br")
+	if m.tab != tabInfra || m.nginx.input.Value() != "App1.Exemplo.com.br" {
+		t.Fatalf("aba %d, campo %q", m.tab, m.nginx.input.Value())
+	}
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	run(t, m, cmd)
+	waitFor(t, m, "app1.exemplo.com.br publicado")
+	waitFor(t, m, "nenhum app do cais no ar")
+	if m.nginx.input.Value() != "" {
+		t.Errorf("o campo ficou com %q", m.nginx.input.Value())
+	}
+	// vazio: avisa, sem chamar o daemon
+	click(t, m, "nginx-go")
+	waitFor(t, m, "Digite o dominio no campo Dominio.")
 }

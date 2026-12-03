@@ -157,6 +157,7 @@ func newModel(api core.API, states <-chan core.State) *model {
 	m.apps = newAppsPage(api, m.zones, m.th)
 	m.db = newDBPanel(api, m.zones, m.th)
 	m.svc = newSvcConfig(api, m.zones, m.th)
+	m.nginx.input = newNginxInput()
 	m.bk = newBkPanel(api, m.zones, m.th)
 	return m
 }
@@ -328,6 +329,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.svc.active {
 				return m, m.svc.paste(msg)
 			}
+			if m.nginxTyping() {
+				v, cmd := m.nginx.input.Update(msg)
+				*m.nginx.input = v
+				return m, cmd
+			}
 			return m, m.db.paste(msg)
 		}
 		return m, nil
@@ -496,7 +502,7 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	// numeros trocam de aba, menos quando o foco esta num campo de texto
 	typing := (m.tab == tabSetup && (m.setup.typing() || m.bk.typing(m.state.Backup))) || (m.tab == tabApps && m.apps.typing()) ||
-		(m.tab == tabInfra && (m.db.typing() || m.svc.typing()))
+		(m.tab == tabInfra && (m.db.typing() || m.svc.typing() || m.nginxTyping()))
 	if !typing && len(k) == 1 && k[0] >= '1' && int(k[0]-'1') < len(tabs) {
 		return m.setTab(int(k[0] - '1'))
 	}

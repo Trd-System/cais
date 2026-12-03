@@ -225,8 +225,12 @@ dominio dele pro Traefik do cais, que entrega pro container.
    certbot falha, o site anterior volta. No fim, um GET em
    `https://<dominio>/` pelo nginx diz o codigo.
 
-   So publica dominio de app do cais no ar (ou o do S3): o resto do nginx
-   (outros sites, o Jenkins) fica como esta. Outro arquivo do nginx que
+   Na TUI, o campo Dominio publica qualquer um; a lista embaixo mostra os
+   dos apps do cais (e o do S3) e como cada um esta. Dominio que nenhum app
+   do cais atende ainda e publicado com aviso (o Traefik responde 404 ate o
+   deploy). Um site feito a mao que ja repassa pro Traefik (o antigo
+   `nginx-cais.sh`) conta como do cais. O resto do nginx (outros sites, o
+   Jenkins) fica como esta. Outro arquivo do nginx que
    tambem declara o dominio no `server_name` e avisado, nao mexido: o nginx
    usa so um, desative o antigo. Precisa do `nginx` e do `certbot` (com o
    plugin `python3-certbot-nginx`) na VPS.

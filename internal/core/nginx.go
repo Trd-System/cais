@@ -72,7 +72,7 @@ func (c *Core) NginxSites(ctx context.Context) (NginxSites, error) {
 			return
 		}
 		seen[domain] = true
-		st, others := nginx.Status(c.deps.NginxPaths, domain)
+		st, others := nginx.Status(c.deps.NginxPaths, domain, cfg.Proxy.HTTPSPort)
 		out.Sites = append(out.Sites, NginxSite{Domain: domain, App: app, State: st, Others: others})
 	}
 	for _, a := range list.List {
@@ -92,7 +92,8 @@ func (c *Core) NginxSites(ctx context.Context) (NginxSites, error) {
 // PublishNginx poe um dominio do cais no nginx da VPS, repassando pro
 // Traefik (o que o nginx-cais.sh fazia): guarda o site antigo do dominio,
 // emite o certificado do nginx se falta e recarrega; se algo falha, o site
-// anterior volta. So dominio que um app do cais (ou o S3) atende.
+// anterior volta. Qualquer dominio: o que nenhum app do cais no ar atende
+// (ainda) vira aviso, o Traefik responde 404 ate o deploy.
 func (c *Core) PublishNginx(ctx context.Context, domain string) (NginxPublish, error) {
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	res := NginxPublish{Domain: domain}
@@ -110,10 +111,7 @@ func (c *Core) PublishNginx(ctx context.Context, domain string) (NginxPublish, e
 	if err != nil {
 		return res, err
 	}
-	if !slices.ContainsFunc(sites.Sites, func(s NginxSite) bool { return s.Domain == domain }) {
-		return res, fmt.Errorf("%s nao e dominio de nenhum app do cais no ar: faca o deploy do app com o dominio "+
-			"(DOMINIO nas variaveis e a regra Host no compose) antes de publicar no nginx", domain)
-	}
+	served := slices.ContainsFunc(sites.Sites, func(s NginxSite) bool { return s.Domain == domain })
 
 	c.nginxMu.Lock()
 	defer c.nginxMu.Unlock()
@@ -121,6 +119,10 @@ func (c *Core) PublishNginx(ctx context.Context, domain string) (NginxPublish, e
 	start := time.Now()
 	r, err := nginx.Publish(ctx, c.deps.NginxPaths, c.deps.RunHost, domain, cfg.Proxy.HTTPPort, cfg.Proxy.HTTPSPort, c.deps.Now())
 	res.Backup, res.NewCert, res.Warnings = r.Backup, r.NewCert, r.Warnings
+	if !served {
+		res.Warnings = append(res.Warnings, domain+" nao e dominio de nenhum app do cais no ar: o Traefik responde 404 "+
+			"ate o deploy do app com ele (DOMINIO nas variaveis e a regra Host no compose)")
+	}
 	if err != nil {
 		l.Error("publicar no nginx falhou", "erro", err)
 		return res, err
