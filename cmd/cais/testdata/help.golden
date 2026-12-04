@@ -20,11 +20,14 @@ Varias VPS (no seu computador; cada uma pelo ssh):
 
 Seguranca da VPS (na propria VPS, com sudo; nao usa o daemon):
   cais host [check]                  confere a seguranca da VPS e diz como corrigir
-  cais host harden -user NOME [-key arquivo] [-yes]
+  cais host harden -user NOME [-key arquivo] [-no-web] [-yes]
                                      prepara uma VPS nova: admin com sudo e so chave, SSH sem
                                      root e sem senha, firewall, fail2ban, atualizacoes
-  cais host confirm                  do login novo do admin: mantem o SSH do harden (senao
-                                     volta sozinho em 5 min)
+  cais host confirm                  do login novo do admin: mantem o SSH do harden ou do
+                                     ssh-close (senao volta sozinho em 5 min)
+  cais host tailscale                poe a VPS na tailnet (instala o Tailscale se faltar)
+  cais host ssh-close                fecha o SSH pra internet: so entra pela tailnet (volta
+                                     sozinho sem o confirm em 5 min)
   cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
                                      quem entra pelo SSH; da acesso a uma chave (so a TUI ou
                                      admin) e tira
@@ -144,11 +147,14 @@ Varias VPS (no seu computador; cada uma pelo ssh):
 
 Seguranca da VPS (na propria VPS, com sudo; nao usa o daemon):
   cais host [check]                  confere a seguranca da VPS e diz como corrigir
-  cais host harden -user NOME [-key arquivo] [-yes]
+  cais host harden -user NOME [-key arquivo] [-no-web] [-yes]
                                      prepara uma VPS nova: admin com sudo e so chave, SSH sem
                                      root e sem senha, firewall, fail2ban, atualizacoes
-  cais host confirm                  do login novo do admin: mantem o SSH do harden (senao
-                                     volta sozinho em 5 min)
+  cais host confirm                  do login novo do admin: mantem o SSH do harden ou do
+                                     ssh-close (senao volta sozinho em 5 min)
+  cais host tailscale                poe a VPS na tailnet (instala o Tailscale se faltar)
+  cais host ssh-close                fecha o SSH pra internet: so entra pela tailnet (volta
+                                     sozinho sem o confirm em 5 min)
   cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
                                      quem entra pelo SSH; da acesso a uma chave (so a TUI ou
                                      admin) e tira
@@ -419,11 +425,14 @@ O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando 
 ===== cais host -h
 Seguranca da VPS (na propria VPS, com sudo; nao usa o daemon):
   cais host [check]                  confere a seguranca da VPS e diz como corrigir
-  cais host harden -user NOME [-key arquivo] [-yes]
+  cais host harden -user NOME [-key arquivo] [-no-web] [-yes]
                                      prepara uma VPS nova: admin com sudo e so chave, SSH sem
                                      root e sem senha, firewall, fail2ban, atualizacoes
-  cais host confirm                  do login novo do admin: mantem o SSH do harden (senao
-                                     volta sozinho em 5 min)
+  cais host confirm                  do login novo do admin: mantem o SSH do harden ou do
+                                     ssh-close (senao volta sozinho em 5 min)
+  cais host tailscale                poe a VPS na tailnet (instala o Tailscale se faltar)
+  cais host ssh-close                fecha o SSH pra internet: so entra pela tailnet (volta
+                                     sozinho sem o confirm em 5 min)
   cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
                                      quem entra pelo SSH; da acesso a uma chave (so a TUI ou
                                      admin) e tira
@@ -450,7 +459,7 @@ Setup > Seguranca, com o Corrigir de cada item e o Preparar VPS.
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
 ===== cais host harden -h
-Uso: cais host harden -user NOME [-key arquivo] [-yes]
+Uso: cais host harden -user NOME [-key arquivo] [-no-web] [-yes]
 
 Prepara uma VPS nova: admin com sudo e so chave, SSH sem
 root e sem senha, firewall, fail2ban, atualizacoes.
@@ -465,7 +474,7 @@ completa o que falta):
   3. atualizacoes de seguranca automaticas, sem reiniciar sozinho
   4. o admin NOME: criado se faltar, nos grupos sudo e docker, com as
      chaves SSH do root (e as do -key); pede a senha do sudo dele
-  5. firewall: entram so 22 (SSH), 80 e 443 (proxy)
+  5. firewall: entram so 22 (SSH), 80 e 443 (proxy); com -no-web, so o 22
   6. fail2ban no SSH (5 erros em 10 min bloqueiam o IP por 1 hora)
   7. SSH sem login do root e sem senha, so chave
 
@@ -477,6 +486,9 @@ a aceitar o root e a senha.
 Flags:
   -user NOME     o admin que substitui o root no SSH (ex: deploy)
   -key arquivo   chave publica a mais pro admin (.pub ou authorized_keys)
+  -no-web        nao abre a 80 e a 443 (e fecha se estao abertas): VPS sem
+                 o proxy do cais, como a que publica pelo Cloudflare Tunnel.
+                 Rodar o harden de novo sem ele abre as duas
   -yes           nao pede confirmacao (a senha do sudo ainda e pedida)
 
 O mesmo pela TUI: Setup > Seguranca > Preparar VPS. Ou ja na instalacao:
@@ -487,11 +499,51 @@ O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando 
 ===== cais host confirm -h
 Uso: cais host confirm
 
-Do login novo do admin: mantem o SSH do harden (senao
-volta sozinho em 5 min).
+Do login novo do admin: mantem o SSH do harden ou do
+ssh-close (senao volta sozinho em 5 min).
 
 Rode de um login novo (ssh NOME@vps, depois sudo cais host confirm): e ele
-que prova que a chave funciona. Da sessao do root, recusa.
+que prova que a chave funciona. Da sessao do root, recusa. Com o SSH so pela
+tailnet (ssh-close), a sessao tem que ter vindo pela tailnet: a aberta antes
+pela internet continua viva e nao prova nada.
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais host tailscale -h
+Uso: cais host tailscale
+
+Poe a VPS na tailnet (instala o Tailscale se faltar).
+
+Instala o Tailscale se faltar (Ubuntu e Debian, pelo repositorio oficial),
+roda o tailscale up e mostra o link de login: abra no navegador com a conta
+da tailnet de voces. Espera a autorizacao e diz o nome e o IP da VPS la. Ja
+conectada, so mostra. O DNS da VPS fica como esta (--accept-dns=false).
+
+Depois, no painel do Tailscale, desligue a expiracao da chave da VPS
+(Machines, menu dela, Disable key expiry): vencida, a VPS sai da tailnet.
+Funciona sem o servico do cais (so o binario). O mesmo pela TUI: Setup >
+Seguranca > Conectar ao Tailscale.
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais host ssh-close -h
+Uso: cais host ssh-close
+
+Fecha o SSH pra internet: so entra pela tailnet (volta
+sozinho sem o confirm em 5 min).
+
+Libera o 22 so na interface do Tailscale e tira as regras que abrem o 22
+pra internet. Precisa do Tailscale conectado (cais host tailscale) e do
+firewall ligado. Antes de fechar, agenda a volta: sem o "sudo cais host
+confirm" de uma sessao nova pela tailnet em 5 minutos, o 22 abre de novo.
+As sessoes ja abertas continuam.
+
+  sudo cais host ssh-close
+  ssh admin@vps-na-tailnet        # outro terminal
+  sudo cais host confirm
+
+Funciona sem o servico do cais (so o binario). O mesmo pela TUI: Setup >
+Seguranca > Fechar o SSH publico.
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 

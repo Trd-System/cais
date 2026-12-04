@@ -20,6 +20,9 @@ type Options struct {
 	Keys string
 	// Password e a senha do sudo do admin; vazia mantem a atual.
 	Password string
+	// NoWeb deixa a 80 e a 443 fechadas (e fecha se estavam abertas): a
+	// VPS sem proxy do cais, como a que publica pelo Cloudflare Tunnel.
+	NoWeb bool
 }
 
 // Plan e o que o harden vai encontrar, antes de mudar algo.
@@ -236,7 +239,7 @@ func Harden(ctx context.Context, sys System, opts Options, progress func(Step)) 
 		{"updates", "Atualizacoes de seguranca automaticas", h.updates},
 		{"admin", "Usuario admin " + opts.User + " (sudo, entra so com chave)", h.admin},
 		{"ssh-cais", "Chaves do usuario cais (ssh cais@vps abre a TUI)", h.caisKeys},
-		{"firewall", "Firewall: entram so 22, 80 e 443", h.firewall},
+		{"firewall", firewallDesc(opts.NoWeb), h.firewall},
 		{"fail2ban", "fail2ban no SSH", h.fail2ban},
 		{"ssh", "SSH sem root e sem senha", h.ssh},
 	}
@@ -576,21 +579,34 @@ func (h *hardener) firewall(ctx context.Context) (string, bool, error) {
 	// com o SSH so pela tailnet (Fechar o SSH publico), o 22 nao abre de
 	// novo pra internet
 	tailnet := tailnetSSH(s) && len(publicSSHRules(s)) == 0
+	ports := allowedPorts(h.opts.NoWeb)
 	missing := false
-	for _, p := range firewallPorts {
+	for _, p := range ports {
 		ok := slices.Contains(s.Allowed, p) || (p == "22/tcp" && (tailnet || slices.Contains(s.Allowed, "OpenSSH") || slices.Contains(s.Allowed, "22")))
 		missing = missing || !ok
 	}
-	if s.Active && s.DenyIn && !missing {
+	// sem proxy, a 80 e a 443 que estiverem abertas fecham
+	var web []string
+	if h.opts.NoWeb {
+		for _, p := range webPorts {
+			if slices.Contains(s.Allowed, p) {
+				web = append(web, p)
+			}
+		}
+	}
+	if s.Active && s.DenyIn && !missing && len(web) == 0 {
 		return "", false, nil
 	}
 	// o 22 entra antes de ligar: ligar sem ele derrubaria este ssh
 	cmds := [][]string{{"default", "deny", "incoming"}, {"default", "allow", "outgoing"}}
-	for _, p := range firewallPorts {
+	for _, p := range ports {
 		if p == "22/tcp" && tailnet {
 			continue
 		}
 		cmds = append(cmds, []string{"allow", p})
+	}
+	for _, p := range web {
+		cmds = append(cmds, []string{"delete", "allow", p})
 	}
 	cmds = append(cmds, []string{"--force", "enable"})
 	for _, c := range cmds {
@@ -713,6 +729,23 @@ func Confirm(ctx context.Context, sys System) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// allowedPorts sao as regras que o harden libera: sem a 80 e a 443 com
+// noWeb.
+func allowedPorts(noWeb bool) []string {
+	if !noWeb {
+		return firewallPorts
+	}
+	return slices.DeleteFunc(slices.Clone(firewallPorts), func(p string) bool { return slices.Contains(webPorts, p) })
+}
+
+// firewallDesc descreve o passo do firewall.
+func firewallDesc(noWeb bool) string {
+	if noWeb {
+		return "Firewall: entra so o 22 (sem 80 e 443)"
+	}
+	return "Firewall: entram so 22, 80 e 443"
 }
 
 func cmpOr(a, b string) string {

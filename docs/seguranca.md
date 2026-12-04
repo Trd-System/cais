@@ -7,8 +7,10 @@ na propria VPS, como root, e nao depende do daemon.
 | Comando | O que faz |
 |---|---|
 | `cais host check` | so le: diz o que esta certo, o que falta e como corrigir |
-| `cais host harden -user NOME` | prepara a VPS (abaixo) |
-| `cais host confirm` | do login novo do admin: mantem o SSH do harden |
+| `cais host harden -user NOME` | prepara a VPS (abaixo); `-no-web` deixa a 80 e a 443 fechadas |
+| `cais host confirm` | do login novo do admin: mantem o SSH do harden ou do ssh-close |
+| `cais host tailscale` | poe a VPS na tailnet (instala o Tailscale se faltar) |
+| `cais host ssh-close` | fecha o SSH pra internet: so entra pela tailnet |
 
 A mesma checagem aparece na TUI, em **Setup > Seguranca**, e no estado que o
 MCP le. O daemon refaz a checagem de hora em hora.
@@ -242,6 +244,18 @@ Seguranca > Tailscale**:
    minutos, o 22 abre de novo sozinho. Pelo CLI, a confirmacao e o mesmo
    `sudo cais host confirm`.
 
+Pelo CLI, sem a TUI e sem o daemon (so o binario):
+
+```sh
+sudo cais host tailscale    # instala, mostra o link de login e espera a autorizacao
+ssh admin@<nome-na-tailnet> # outro terminal: teste
+sudo cais host ssh-close    # fecha o 22 pra internet, com a volta agendada
+sudo cais host confirm      # de uma sessao NOVA pela tailnet, em 5 minutos
+```
+
+O confirm depois do ssh-close recusa uma sessao que veio pela internet (a
+aberta antes continua viva e nao prova que a tailnet funciona).
+
 A checagem ganha dois itens: **Tailscale** (conectado) e, com ele, **SSH so
 pela tailnet**. O WireGuard do Tailscale (41641/udp) e o que escuta so nos IPs
 da tailnet (100.64.0.0/10) nao contam como porta aberta, e rodar o harden de
@@ -250,6 +264,27 @@ novo nao reabre o 22.
 Apps so pra quem esta na tailnet (ex: `*.dev.exemplo.com.br` apontando pro
 IP `100.x` da VPS) tiram certificado pelo DNS da Cloudflare: ver
 [setup](setup.md#certificados-pelo-dns-cloudflare-e-tailscale).
+
+## VPS sem o cais (so a seguranca)
+
+Uma VPS que nao roda apps pelo cais (o cofre de senhas da equipe, um
+servico que publica pelo Cloudflare Tunnel) pode usar so a parte de
+seguranca: o binario, sem o servico, sem o usuario `cais` e sem o proxy.
+
+```sh
+# como root na VPS nova (com a sua chave em /root/.ssh/authorized_keys)
+curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.sh | CAIS_BIN_DIR=/usr/local/bin sh -s -- --client
+cais host harden -user patrick -no-web
+# outro terminal: ssh patrick@<ip>; sudo cais host confirm
+sudo cais host tailscale
+# outro terminal: ssh patrick@<nome-na-tailnet>
+sudo cais host ssh-close
+# outro terminal, pela tailnet: sudo cais host confirm
+sudo cais host check
+```
+
+Com o `-no-web` nada entra da internet: os sites chegam pelo tunel, que sai
+da VPS. Rodar o harden de novo sem o `-no-web` abre a 80 e a 443.
 
 ## Portas e o Docker
 

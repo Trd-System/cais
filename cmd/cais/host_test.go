@@ -178,3 +178,29 @@ func TestHostAccess(t *testing.T) {
 		t.Errorf("lista: %d %s %s", code, c.out.String(), c.errb.String())
 	}
 }
+
+// o confirm depois do ssh-close so vale de uma sessao pela tailnet: o who
+// -m diz de onde ela veio
+func TestOrigemDaSessao(t *testing.T) {
+	cases := map[string]string{
+		"patrick  pts/0        2026-12-04 11:00 (100.90.100.127)\n":  "100.90.100.127",
+		"patrick  pts/1        2026-12-04 11:00 (2.25.106.106)\n":    "2.25.106.106",
+		"patrick  pts/1        2026-12-04 11:00 (fd7a:115c:a1e0::1)": "fd7a:115c:a1e0::1",
+		"root     tty1         2026-12-04 11:00\n":                   "",
+		"": "",
+	}
+	for out, want := range cases {
+		if got := parseWhoOrigin(out); got != want {
+			t.Errorf("%q: %q", out, got)
+		}
+	}
+	for addr, want := range map[string]bool{
+		"100.90.100.127": true, "100.64.0.1": true, "100.127.255.254": true, "fd7a:115c:a1e0::1": true,
+		"100.128.0.1": false, "100.63.255.255": false, "2.25.106.106": false, "2a02:4780:95:e181::1": false,
+		"::ffff:100.90.100.127": true, "srv.exemplo.com": false, "": false,
+	} {
+		if got := tailnetAddr(addr); got != want {
+			t.Errorf("%s: %v", addr, got)
+		}
+	}
+}

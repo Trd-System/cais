@@ -41,6 +41,9 @@ var publicPorts = map[string]bool{
 // firewallPorts sao as regras que o harden libera no ufw.
 var firewallPorts = []string{"22/tcp", "80/tcp", "443/tcp", "443/udp"}
 
+// webPorts sao as do proxy (sites): o harden -no-web deixa fechadas.
+var webPorts = []string{"80/tcp", "443/tcp", "443/udp"}
+
 // Check confere a seguranca da maquina; so le. Fora do Linux nao ha o que
 // conferir (nil). Precisa de root (sshd -T, ufw).
 func Check(ctx context.Context, sys System) []Item {
@@ -213,6 +216,16 @@ func (s ufwStatus) extraRules() []string {
 	return extra
 }
 
+// web diz se o ufw libera alguma porta do proxy (80 ou 443).
+func (s ufwStatus) web() bool {
+	for _, p := range webPorts {
+		if slices.Contains(s.Allowed, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func checkFirewall(ctx context.Context, sys System) Item {
 	it := Item{ID: "firewall", Title: "Firewall (ufw)", Fix: HardenFix}
 	s := readUFW(ctx, sys)
@@ -226,8 +239,12 @@ func checkFirewall(ctx context.Context, sys System) Item {
 	case len(s.extraRules()) > 0:
 		it.Detail = "libera alem do SSH e do proxy: " + strings.Join(s.extraRules(), ", ")
 		it.Fix = "se nao precisa: sudo ufw delete allow <regra> (ex: sudo ufw delete allow " + s.extraRules()[0] + ")"
+	case tailnetSSH(s) && len(publicSSHRules(s)) == 0 && !s.web():
+		it.OK, it.Detail = true, "ligado; nada entra da internet (o SSH so pela tailnet)"
 	case tailnetSSH(s) && len(publicSSHRules(s)) == 0:
 		it.OK, it.Detail = true, "ligado; da internet so 80 e 443 (o SSH so pela tailnet)"
+	case !s.web():
+		it.OK, it.Detail = true, "ligado; so o 22 entra"
 	default:
 		it.OK, it.Detail = true, "ligado; so 22, 80 e 443 entram"
 	}

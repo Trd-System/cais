@@ -971,3 +971,44 @@ func TestUpgradeAvisaDoDocker(t *testing.T) {
 		}
 	}
 }
+
+// VPS do Cloudflare Tunnel: -no-web nao abre a 80 e a 443 e fecha as que
+// um harden anterior abriu; a checagem diz o que entra
+func TestHardenSemWeb(t *testing.T) {
+	f := newFake()
+	if _, _, err := harden(t, f, Options{User: "deploy", Password: "s3nha forte", NoWeb: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.ufwOn || !f.ufwDeny || !slices.Equal(f.ufwRules, []string{"22/tcp"}) {
+		t.Errorf("ufw: on=%v deny=%v %v", f.ufwOn, f.ufwDeny, f.ufwRules)
+	}
+	if it := checkFirewall(context.Background(), f); !it.OK || it.Detail != "ligado; so o 22 entra" {
+		t.Errorf("checagem: %+v", it)
+	}
+
+	// harden de antes (com a web aberta): -no-web fecha
+	f = newFake()
+	if _, _, err := harden(t, f, Options{User: "deploy", Password: "s3nha forte"}); err != nil {
+		t.Fatal(err)
+	}
+	_, status, err := harden(t, f, Options{User: "deploy", NoWeb: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status["firewall"] != StepChanged || !slices.Equal(f.ufwRules, []string{"22/tcp"}) {
+		t.Errorf("firewall %s: %v", status["firewall"], f.ufwRules)
+	}
+	// de novo: nada muda
+	if _, status, _ = harden(t, f, Options{User: "deploy", NoWeb: true}); status["firewall"] != StepOK {
+		t.Errorf("terceira rodada: %s", status["firewall"])
+	}
+
+	// SSH so pela tailnet e sem web: da internet nada entra
+	f.tsState = "Running"
+	if _, err := CloseSSH(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+	if it := checkFirewall(context.Background(), f); !it.OK || it.Detail != "ligado; nada entra da internet (o SSH so pela tailnet)" {
+		t.Errorf("checagem com a tailnet: %+v", it)
+	}
+}

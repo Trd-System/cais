@@ -130,7 +130,7 @@ por cima do firewall), Docker (limite nos logs e live-restore) e reinicio
 pendente.
 Sai com 1 se algum item precisa de correcao. O mesmo aparece na TUI, em
 Setup > Seguranca, com o Corrigir de cada item e o Preparar VPS.`},
-		{name: "host harden", usage: "host harden -user NOME [-key arquivo] [-yes]", short: "prepara uma VPS nova: admin com sudo e so chave, SSH sem\nroot e sem senha, firewall, fail2ban, atualizacoes", long: `
+		{name: "host harden", usage: "host harden -user NOME [-key arquivo] [-no-web] [-yes]", short: "prepara uma VPS nova: admin com sudo e so chave, SSH sem\nroot e sem senha, firewall, fail2ban, atualizacoes", long: `
 Pra VPS recem-criada (Ubuntu ou Debian), logo depois do install.sh, como
 root. Mostra o que vai fazer e pede "sim". Passos (rodar de novo so
 completa o que falta):
@@ -141,7 +141,7 @@ completa o que falta):
   3. atualizacoes de seguranca automaticas, sem reiniciar sozinho
   4. o admin NOME: criado se faltar, nos grupos sudo e docker, com as
      chaves SSH do root (e as do -key); pede a senha do sudo dele
-  5. firewall: entram so 22 (SSH), 80 e 443 (proxy)
+  5. firewall: entram so 22 (SSH), 80 e 443 (proxy); com -no-web, so o 22
   6. fail2ban no SSH (5 erros em 10 min bloqueiam o IP por 1 hora)
   7. SSH sem login do root e sem senha, so chave
 
@@ -153,13 +153,41 @@ a aceitar o root e a senha.
 Flags:
   -user NOME     o admin que substitui o root no SSH (ex: deploy)
   -key arquivo   chave publica a mais pro admin (.pub ou authorized_keys)
+  -no-web        nao abre a 80 e a 443 (e fecha se estao abertas): VPS sem
+                 o proxy do cais, como a que publica pelo Cloudflare Tunnel.
+                 Rodar o harden de novo sem ele abre as duas
   -yes           nao pede confirmacao (a senha do sudo ainda e pedida)
 
 O mesmo pela TUI: Setup > Seguranca > Preparar VPS. Ou ja na instalacao:
   curl -fsSL <link do install.sh no README> | sh -s -- --ssh --harden deploy`},
-		{name: "host confirm", usage: "host confirm", short: "do login novo do admin: mantem o SSH do harden (senao\nvolta sozinho em 5 min)", long: `
+		{name: "host confirm", usage: "host confirm", short: "do login novo do admin: mantem o SSH do harden ou do\nssh-close (senao volta sozinho em 5 min)", long: `
 Rode de um login novo (ssh NOME@vps, depois sudo cais host confirm): e ele
-que prova que a chave funciona. Da sessao do root, recusa.`},
+que prova que a chave funciona. Da sessao do root, recusa. Com o SSH so pela
+tailnet (ssh-close), a sessao tem que ter vindo pela tailnet: a aberta antes
+pela internet continua viva e nao prova nada.`},
+		{name: "host tailscale", usage: "host tailscale", short: "poe a VPS na tailnet (instala o Tailscale se faltar)", long: `
+Instala o Tailscale se faltar (Ubuntu e Debian, pelo repositorio oficial),
+roda o tailscale up e mostra o link de login: abra no navegador com a conta
+da tailnet de voces. Espera a autorizacao e diz o nome e o IP da VPS la. Ja
+conectada, so mostra. O DNS da VPS fica como esta (--accept-dns=false).
+
+Depois, no painel do Tailscale, desligue a expiracao da chave da VPS
+(Machines, menu dela, Disable key expiry): vencida, a VPS sai da tailnet.
+Funciona sem o servico do cais (so o binario). O mesmo pela TUI: Setup >
+Seguranca > Conectar ao Tailscale.`},
+		{name: "host ssh-close", usage: "host ssh-close", short: "fecha o SSH pra internet: so entra pela tailnet (volta\nsozinho sem o confirm em 5 min)", long: `
+Libera o 22 so na interface do Tailscale e tira as regras que abrem o 22
+pra internet. Precisa do Tailscale conectado (cais host tailscale) e do
+firewall ligado. Antes de fechar, agenda a volta: sem o "sudo cais host
+confirm" de uma sessao nova pela tailnet em 5 minutos, o 22 abre de novo.
+As sessoes ja abertas continuam.
+
+  sudo cais host ssh-close
+  ssh admin@vps-na-tailnet        # outro terminal
+  sudo cais host confirm
+
+Funciona sem o servico do cais (so o binario). O mesmo pela TUI: Setup >
+Seguranca > Fechar o SSH publico.`},
 		{name: "host access", usage: "host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]", short: "quem entra pelo SSH; da acesso a uma chave (so a TUI ou\nadmin) e tira", long: `
 O SSH so entra por chave: cada pessoa com a propria, e tire quando ela sair.
   cais host access                      lista as chaves (e onde entram) e os admins
