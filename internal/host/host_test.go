@@ -1011,4 +1011,32 @@ func TestHardenSemWeb(t *testing.T) {
 	if it := checkFirewall(context.Background(), f); !it.OK || it.Detail != "ligado; nada entra da internet (o SSH so pela tailnet)" {
 		t.Errorf("checagem com a tailnet: %+v", it)
 	}
+	// os outros itens tambem dizem o que entra de fato
+	f.ss = "tcp   LISTEN 0 4096 0.0.0.0:22        0.0.0.0:*\ntcp   LISTEN 0 4096 [::]:22           [::]:*"
+	f.ps = ""
+	got := checkByID(Check(context.Background(), f))
+	if it := got["ssh-tailnet"]; !it.OK || !strings.HasPrefix(it.Detail, "da internet nada entra; o SSH entra por srv1902144") {
+		t.Errorf("ssh-tailnet: %+v", it)
+	}
+	if it := got["ports"]; !it.OK || it.Detail != "so o SSH (22)" {
+		t.Errorf("ports: %+v", it)
+	}
+}
+
+func TestPortasEsperadas(t *testing.T) {
+	for _, c := range []struct {
+		ssh  bool
+		web  map[string]bool
+		want string
+	}{
+		{true, map[string]bool{"80": true, "443": true}, "so SSH e o proxy (22, 80, 443)"},
+		{true, map[string]bool{"443": true}, "so SSH e o proxy (22, 443)"},
+		{true, nil, "so o SSH (22)"},
+		{false, map[string]bool{"80": true, "443": true}, "so o proxy (80, 443)"},
+		{false, nil, "nenhuma"},
+	} {
+		if got := expectedPorts(c.ssh, c.web); got != c.want {
+			t.Errorf("%v %v: %q", c.ssh, c.web, got)
+		}
+	}
 }

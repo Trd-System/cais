@@ -281,7 +281,11 @@ func checkTailscale(ctx context.Context, sys System) []Item {
 	}
 	ssh := Item{ID: "ssh-tailnet", Title: "SSH so pela tailnet", Fix: CloseSSHFix}
 	if SSHTailnetOnly(ctx, sys) {
-		ssh.OK, ssh.Detail = true, "da internet so 80 e 443; o SSH entra por "+cmpOr(t.Name, t.IP4())
+		from := "da internet so 80 e 443"
+		if !readUFW(ctx, sys).web() {
+			from = "da internet nada entra"
+		}
+		ssh.OK, ssh.Detail = true, from+"; o SSH entra por "+cmpOr(t.Name, t.IP4())
 	} else {
 		ssh.Detail = "o 22 esta aberto pra internet (com chave e fail2ban, mas visivel pra quem varre portas)"
 	}
@@ -428,6 +432,27 @@ func readListeners(ctx context.Context, sys System) ([]listener, error) {
 	return ls, nil
 }
 
+// expectedPorts descreve as portas esperadas que escutam pra fora: o SSH
+// (22) e o proxy (80 e 443), as que estiverem de fato escutando.
+func expectedPorts(ssh bool, web map[string]bool) string {
+	var ports []string
+	if web["80"] {
+		ports = append(ports, "80")
+	}
+	if web["443"] {
+		ports = append(ports, "443")
+	}
+	switch {
+	case ssh && len(ports) > 0:
+		return "so SSH e o proxy (22, " + strings.Join(ports, ", ") + ")"
+	case ssh:
+		return "so o SSH (22)"
+	case len(ports) > 0:
+		return "so o proxy (" + strings.Join(ports, ", ") + ")"
+	}
+	return "nenhuma"
+}
+
 func checkPorts(ctx context.Context, sys System) Item {
 	it := Item{ID: "ports", Title: "Portas abertas pra internet"}
 	ls, err := readListeners(ctx, sys)
@@ -437,8 +462,15 @@ func checkPorts(ctx context.Context, sys System) Item {
 	}
 	var extra []string
 	docker := false
+	ssh, web := false, map[string]bool{}
 	for _, l := range ls {
 		if publicPorts[l.key()] {
+			switch l.port {
+			case "22":
+				ssh = true
+			case "80", "443":
+				web[l.port] = true
+			}
 			continue
 		}
 		s := l.key()
@@ -452,7 +484,7 @@ func checkPorts(ctx context.Context, sys System) Item {
 		extra = append(extra, s)
 	}
 	if len(extra) == 0 {
-		it.OK, it.Detail = true, "so SSH e o proxy (22, 80, 443)"
+		it.OK, it.Detail = true, expectedPorts(ssh, web)
 		return it
 	}
 	it.Detail = "fora do SSH e do proxy: " + strings.Join(extra, ", ")
