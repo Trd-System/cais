@@ -357,6 +357,11 @@ comando espera o daemon voltar na versao nova.
 
 Pelo daemon, nao precisa de sudo: do seu computador, ssh cais@vps update.
 
+Sem o daemon (o seu computador, ou uma VPS so com o binario, instalado com
+--client), troca so o binario: roda o install.sh do release com --client na
+pasta onde ele esta, que confere o SHA-256 antes de trocar. Pasta sem
+permissao de escrita (ex: /usr/local/bin): sudo cais update.
+
 Flags:
   -version tag   um release especifico (ex: v0.5.3); serve pra voltar de versao
 

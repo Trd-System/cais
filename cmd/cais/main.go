@@ -38,6 +38,10 @@ type cli struct {
 	dial func(socket string) (daemonAPI, error)
 	// ssh roda o ssh (cais -r e cais remote add); padrao: runSSH
 	ssh func(args []string, in io.Reader, out, err io.Writer) error
+	// installClient roda o install.sh do release (version vazia: o mais
+	// novo) com --client, trocando o binario em dir: o cais update sem o
+	// daemon. Padrao: runInstallClient
+	installClient func(version, dir string, out, errw io.Writer) error
 }
 
 // daemonAPI e o daemon como os comandos usam: a core.API e o Close.

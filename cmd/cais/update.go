@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/trdSystemDev/cais/internal/core"
@@ -34,11 +38,10 @@ func (e *cli) runUpdate(args []string) error {
 	}
 	c, err := e.connect(*socket)
 	if err != nil {
-		// sem o socket, nao e uma VPS: o cais do computador (--client)
+		// sem o socket, nao tem daemon: o cais do computador ou de uma VPS
+		// so com o binario (--client) se atualiza sozinho
 		if _, serr := os.Stat(*socket); os.IsNotExist(serr) {
-			return errors.New("aqui nao tem o daemon do cais (e o seu computador?): atualize com\n" +
-				"  curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.sh | sh -s -- --client\n" +
-				"e as VPS com: cais -r NOME update")
+			return e.updateBinary(*version)
 		}
 		return err
 	}
@@ -109,4 +112,85 @@ func (e *cli) updateProgress(socket string) *core.UpdateProgress {
 		return nil
 	}
 	return st.Update
+}
+
+// releasesURL e de onde vem o install.sh (o mesmo repositorio do
+// Verificar/Atualizar); CAIS_RELEASE_URL troca, como no install.sh.
+func releasesURL() string {
+	return cmpOr(os.Getenv("CAIS_RELEASE_URL"), "https://github.com/Trd-System/cais/releases")
+}
+
+// updateBinary e o cais update sem o daemon (o seu computador, ou uma VPS
+// so com o binario, como a do cofre): roda o install.sh do release com
+// --client, que baixa, confere o SHA-256 e troca este binario no lugar.
+func (e *cli) updateBinary(want string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return err
+	}
+	dir := filepath.Dir(exe)
+	if !writableDir(dir) {
+		return fmt.Errorf("sem o daemon, o cais update troca o binario em %s, e la voce nao tem permissao de escrita: rode com sudo (sudo cais update)", dir)
+	}
+	fmt.Fprintf(e.out, "Sem o daemon aqui: atualizando so o binario (%s, hoje na %s).\n", exe, version)
+	install := e.installClient
+	if install == nil {
+		install = runInstallClient
+	}
+	return install(want, dir, e.out, e.err)
+}
+
+// writableDir diz se da pra criar arquivo em dir (o install.sh troca o
+// binario por um cais.new ao lado).
+func writableDir(dir string) bool {
+	f, err := os.CreateTemp(dir, ".cais-update-*")
+	if err != nil {
+		return false
+	}
+	f.Close()
+	os.Remove(f.Name())
+	return true
+}
+
+// runInstallClient baixa o install.sh do release pedido (vazio: o mais
+// novo) e roda com --client e CAIS_BIN_DIR=dir.
+func runInstallClient(want, dir string, out, errw io.Writer) error {
+	url := releasesURL() + "/latest/download/install.sh"
+	if want != "" {
+		url = releasesURL() + "/download/" + want + "/install.sh"
+	}
+	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Get(url)
+	if err != nil {
+		return fmt.Errorf("baixando o install.sh: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("baixando o install.sh de %s: %s (confira se ha release publicado com essa versao)", url, resp.Status)
+	}
+	tmp, err := os.CreateTemp("", "cais-install-*.sh")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, io.LimitReader(resp.Body, 1<<20))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("baixando o install.sh: %w", err)
+	}
+	args := []string{tmp.Name(), "--client"}
+	if want != "" {
+		args = append(args, "--version", want)
+	}
+	cmd := exec.Command("sh", args...)
+	cmd.Env = append(os.Environ(), "CAIS_BIN_DIR="+dir)
+	cmd.Stdout, cmd.Stderr = out, errw
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("o install.sh falhou (o binario continua o de antes): %w", err)
+	}
+	return nil
 }

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -212,5 +214,94 @@ func TestInstallCliente(t *testing.T) {
 	}
 	if out, err := run("--ssh"); err == nil || !strings.Contains(out, "sao da VPS") {
 		t.Fatalf("--client com --ssh: %v\n%s", err, out)
+	}
+}
+
+// cais update sem o daemon: baixa o install.sh do release (o mais novo, ou
+// o da tag) e troca o binario na pasta dele, conferindo o SHA-256
+func TestUpdateSemDaemon(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("o teste roda o binario linux do release falso")
+	}
+	for _, tool := range []string{"sh", "curl", "sha256sum"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("sem %s", tool)
+		}
+	}
+	arch := map[string]string{"amd64": "amd64", "arm64": "arm64"}[runtime.GOARCH]
+	script, err := os.ReadFile("../../install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := func(v string) (bin []byte, sums string) {
+		bin = []byte("#!/bin/sh\necho 'cais " + v + "'\n")
+		sum := sha256.Sum256(bin)
+		return bin, hex.EncodeToString(sum[:]) + "  cais-linux-" + arch + "\n"
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dir, file := filepath.Split(r.URL.Path)
+		v := map[string]string{"/latest/download/": "v9.9.9", "/download/v9.9.8/": "v9.9.8"}[dir]
+		if v == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		bin, sums := release(v)
+		switch file {
+		case "install.sh":
+			w.Write(script)
+		case "SHA256SUMS":
+			w.Write([]byte(sums))
+		case "cais-linux-" + arch:
+			w.Write(bin)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("CAIS_RELEASE_URL", srv.URL)
+	dir := t.TempDir()
+	version := func() string {
+		out, _ := exec.Command(filepath.Join(dir, "cais"), "version").Output()
+		return strings.TrimSpace(string(out))
+	}
+
+	var out bytes.Buffer
+	if err := runInstallClient("", dir, &out, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if v := version(); v != "cais v9.9.9" {
+		t.Errorf("o mais novo: %q\n%s", v, out.String())
+	}
+	out.Reset()
+	if err := runInstallClient("v9.9.8", dir, &out, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if v := version(); v != "cais v9.9.8" {
+		t.Errorf("a tag: %q\n%s", v, out.String())
+	}
+	if err := runInstallClient("v1.0.0", dir, &out, &out); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("tag sem release: %v", err)
+	}
+	if v := version(); v != "cais v9.9.8" {
+		t.Errorf("a falha trocou o binario: %q", v)
+	}
+}
+
+// sem o socket do daemon, o cais update vai pro binario (a pasta dele)
+func TestCLIUpdateSemDaemon(t *testing.T) {
+	tc := newTestCLI(nil)
+	var got []string
+	tc.installClient = func(version, dir string, out, errw io.Writer) error {
+		got = append(got, version, dir)
+		return nil
+	}
+	code := tc.run([]string{"update", "-version", "v0.9.0", "--socket", filepath.Join(t.TempDir(), "nenhum.sock")})
+	exe, _ := os.Executable()
+	exe, _ = filepath.EvalSymlinks(exe)
+	if code != 0 || len(got) != 2 || got[0] != "v0.9.0" || got[1] != filepath.Dir(exe) {
+		t.Fatalf("code %d, install %v: %s%s", code, got, tc.out, tc.errb)
+	}
+	if !strings.Contains(tc.out.String(), "atualizando so o binario") {
+		t.Errorf("saida: %s", tc.out)
 	}
 }

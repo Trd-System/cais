@@ -72,9 +72,10 @@ curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.s
 
 Baixa o binario do seu sistema, confere o SHA-256 e poe em `~/.local/bin/cais`
 (ou na pasta de `CAIS_BIN_DIR`); avisa se a pasta nao estiver no PATH. Nada
-roda em segundo plano. O mesmo comando atualiza: deixe o cais do computador
-na mesma versao das VPS, ou mais novo (as ferramentas do MCP de varias VPS
-vem dele). Pra remover, apague o `~/.local/bin/cais` e o
+roda em segundo plano. Pra atualizar, `cais update` (ou o mesmo comando de
+novo): sem o daemon, ele roda o install.sh com `--client` na pasta do
+binario. Deixe o cais do computador na mesma versao das VPS, ou mais novo
+(as ferramentas do MCP de varias VPS vem dele). Pra remover, apague o `~/.local/bin/cais` e o
 `~/.config/cais/remotes.yaml`.
 
 Depois, as VPS e o MCP: ver [MCP](mcp.md#varias-vps-num-mcp-so).

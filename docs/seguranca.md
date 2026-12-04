@@ -283,6 +283,8 @@ sudo cais host ssh-close
 sudo cais host check
 ```
 
+Pra atualizar depois: `sudo cais update` (sem o daemon, troca so o binario).
+
 Com o `-no-web` nada entra da internet: os sites chegam pelo tunel, que sai
 da VPS. Rodar o harden de novo sem o `-no-web` abre a 80 e a 443.
 
