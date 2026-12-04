@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"maps"
@@ -196,6 +197,8 @@ func TestCLIComandos(t *testing.T) {
 		{name: "db create sem nome", args: "db create postgres", code: 1, errOut: []string{"uso: cais db create"}, noCalls: true},
 		{name: "db delete -yes", args: "db delete postgres loja -yes", calls: []string{"DeleteDatabase"}},
 		{name: "db sem subcomando", args: "db", code: 1, noCalls: true},
+		{name: "db restore sem -yes", args: "db restore postgres loja", stdin: "PGDMP", code: 1, errOut: []string{"confirme com -yes"}, noCalls: true},
+		{name: "db restore sem nome", args: "db restore postgres -yes", stdin: "PGDMP", code: 1, errOut: []string{"uso: cais db restore"}, noCalls: true},
 		{name: "bucket list", args: "bucket list",
 			setup: func(f *coretest.Recorder) { f.SetOut("Buckets", []core.BucketInfo{{Name: "fotos"}}) },
 			calls: []string{"Buckets"}, out: []string{"fotos"}},
@@ -433,5 +436,35 @@ func TestCLIRemote(t *testing.T) {
 	}
 	if _, code := run("remote", "remove", "dev"); code != 1 {
 		t.Errorf("remove de novo: %d", code)
+	}
+}
+
+// restoreDaemon e o daemon falso que tambem restaura dump.
+type restoreDaemon struct {
+	fakeDaemon
+	got  core.DumpRestoreRequest
+	dump string
+}
+
+func (r *restoreDaemon) RestoreDump(_ context.Context, req core.DumpRestoreRequest, dump io.Reader) (core.DumpRestoreResult, error) {
+	b, err := io.ReadAll(dump)
+	r.got, r.dump = req, string(b)
+	return core.DumpRestoreResult{Engine: req.Engine, Name: req.Name, Format: "custom", Bytes: int64(len(b))}, err
+}
+
+// o dump vem da entrada e vai inteiro pro daemon
+func TestDBRestore(t *testing.T) {
+	d := &restoreDaemon{fakeDaemon: fakeDaemon{coretest.NewRecorder()}}
+	tc := newTestCLI(nil)
+	tc.in = strings.NewReader("PGDMP conteudo")
+	tc.dial = func(string) (daemonAPI, error) { return d, nil }
+	if code := tc.run([]string{"db", "restore", "postgres", "loja", "-yes"}); code != 0 {
+		t.Fatalf("code %d: %s", code, tc.errb)
+	}
+	if d.got != (core.DumpRestoreRequest{Engine: "postgres", Name: "loja"}) || d.dump != "PGDMP conteudo" {
+		t.Errorf("pedido %+v, dump %q", d.got, d.dump)
+	}
+	if !strings.Contains(tc.out.String(), "Database postgres/loja restaurado do dump (custom, 14 B)") {
+		t.Errorf("saida: %s", tc.out)
 	}
 }

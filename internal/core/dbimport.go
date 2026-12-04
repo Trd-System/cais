@@ -28,32 +28,7 @@ func (c *Core) importDB(ctx context.Context, e databases.Engine, name string, sr
 	}
 
 	var copied atomic.Int64
-	c.update(func(s *State) {
-		s.Import = &DBImport{Engine: e.Name, Name: name, Source: src.String(), StartedAt: c.deps.Now()}
-	})
-	defer c.update(func(s *State) { s.Import = nil })
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		t := time.NewTicker(importProgress)
-		defer t.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-t.C:
-				n := copied.Load()
-				c.update(func(s *State) {
-					// copia nova: as fotos ja entregues dividem o ponteiro
-					if s.Import != nil {
-						im := *s.Import
-						im.Bytes = n
-						s.Import = &im
-					}
-				})
-			}
-		}
-	}()
+	defer c.trackImport(e.Name, name, src.String(), &copied)()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -106,6 +81,39 @@ func (c *Core) importDB(ctx context.Context, e databases.Engine, name string, sr
 		}
 	}
 	return copied.Load(), nil
+}
+
+// trackImport poe a importacao no estado (State.Import) e publica quanto
+// ja foi copiado (copied) a cada importProgress; a funcao devolvida tira.
+func (c *Core) trackImport(engine, name, source string, copied *atomic.Int64) func() {
+	c.update(func(s *State) {
+		s.Import = &DBImport{Engine: engine, Name: name, Source: source, StartedAt: c.deps.Now()}
+	})
+	stop := make(chan struct{})
+	go func() {
+		t := time.NewTicker(importProgress)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				n := copied.Load()
+				c.update(func(s *State) {
+					// copia nova: as fotos ja entregues dividem o ponteiro
+					if s.Import != nil {
+						im := *s.Import
+						im.Bytes = n
+						s.Import = &im
+					}
+				})
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		c.update(func(s *State) { s.Import = nil })
+	}
 }
 
 // sourceHint explica os erros mais comuns ao ler a origem.

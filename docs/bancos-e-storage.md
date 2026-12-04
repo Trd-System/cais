@@ -52,6 +52,34 @@ mysql://usuario:senha@host:3306/banco
 - Importar nao e oferecido pelo MCP: a string de conexao tem a senha da
   origem, e ela nao passa pela IA.
 
+## Restaurar de um arquivo de dump
+
+Um database que ja existe no cais pode ser substituido pelo conteudo de um
+arquivo (o dump do banco local, de outro servidor sem acesso pela rede).
+O arquivo vai pela entrada do comando:
+
+```sh
+cais db restore postgres loja -yes < loja.dump                 # na VPS
+ssh cais@vps db restore postgres loja -yes < loja.dump         # do seu computador
+cais -r prod db restore postgres loja -yes < loja.dump         # com cais remote add
+```
+
+- Aceita o formato custom do `pg_dump` (`-Fc`), o SQL do `pg_dump` e do
+  `mysqldump`, e qualquer um deles comprimido com gzip. O formato tar do
+  `pg_dump` e recusado.
+- O database e apagado (as conexoes abertas caem) e recriado com o mesmo
+  usuario e senha: o app nao muda nada. O conteudo atual some e nao tem
+  volta, por isso o `-yes`. Pare o app antes (`cais app stop`) pra ele nao
+  gravar no meio, e inicie de novo depois.
+- No Postgres tudo passa a ser do usuario do app. O formato custom entra sem
+  dono e sem GRANT e numa transacao so (um erro deixa o database vazio). O
+  SQL tem que ter sido gerado com `pg_dump --no-owner --no-privileges`: com
+  os donos da origem ele para no primeiro `OWNER TO`.
+- No MySQL o `DEFINER` das views, triggers e rotinas e tirado.
+- O `pg_restore` do cais e o do Postgres 18: le dumps ate essa versao.
+- Nao e oferecido pelo MCP nem pela TUI: o arquivo esta com quem roda o
+  comando.
+
 Depois ligue o database ao app (Apps -> Bancos e buckets -> Ligar banco, ou
 pelo CLI):
 

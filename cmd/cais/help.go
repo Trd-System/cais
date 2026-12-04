@@ -346,6 +346,26 @@ Exemplos:
   cais db console postgres
   cais db console postgres loja
   ssh -t cais@vps db console mysql`},
+		{name: "db restore", usage: "db restore postgres|mysql <nome> -yes < arquivo", short: "substitui o database pelo conteudo de um arquivo de dump", long: `
+Apaga o database (as conexoes abertas caem), recria com o mesmo usuario e
+senha (o app nao muda nada) e restaura o dump lido da entrada. Aceita o SQL
+do pg_dump/mysqldump e o formato custom do pg_dump (-Fc), comprimidos com
+gzip ou nao. No Postgres tudo passa a ser do usuario do app; o custom sai
+sem dono e sem GRANT, mas o SQL tem que vir com --no-owner --no-privileges.
+No MySQL o DEFINER das views e triggers vira o do cais.
+
+O database tem que existir no cais (cais db create). Nao tem volta: o
+conteudo atual some. A entrada e o arquivo, entao confirme com -yes. Pare o
+app antes (cais app stop) pra ele nao gravar no meio.
+
+Flags:
+  -yes   confirma que o database sera substituido
+
+Exemplos:
+  cais db restore postgres loja -yes < loja.dump
+  cais db restore mysql blog -yes < blog.sql.gz
+  ssh cais@vps db restore postgres loja -yes < loja.dump
+  cais -r prod db restore postgres loja -yes < loja.dump   # do seu computador`},
 		{name: "db delete", usage: "db delete postgres|mysql <nome> [-yes]", short: "apaga o database e o usuario (nao pode estar ligado a app)", long: `
 Apaga todos os dados do database, o usuario e a senha guardada. Nao tem
 volta. Recusa se algum app ainda usa o banco: desligue antes com

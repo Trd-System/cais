@@ -88,6 +88,10 @@ const (
 	MethodBackupRestore    = "backup.restore" // params: core.RestoreRequest
 	MethodNginxSites       = "nginx.sites"
 	MethodNginxPublish     = "nginx.publish" // params: nginxParams
+	// MethodDatabaseRestore substitui um database por um dump: depois da
+	// linha do pedido, o resto da conexao (ate o cliente fechar a escrita)
+	// e o arquivo. A conexao e so pra ele e fecha depois da resposta.
+	MethodDatabaseRestore = "db.restore" // params: core.DumpRestoreRequest
 
 	// NotifyState e a notificacao enviada a cada mudanca de estado depois
 	// de um state.subscribe.

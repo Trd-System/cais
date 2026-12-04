@@ -1,10 +1,12 @@
 package rpc
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"reflect"
@@ -151,6 +153,14 @@ func (s *server) handle(nc net.Conn) {
 		}
 		if m.Method == MethodAppShell {
 			s.shell(c, m)
+			continue
+		}
+		if m.Method == MethodDatabaseRestore {
+			// o resto da conexao e o dump: o que o decoder ja leu e depois
+			// o socket. Com parametros invalidos a conexao segue normal.
+			if s.restoreDump(c, m, dec.Buffered(), nc) {
+				return
+			}
 			continue
 		}
 		if !s.calls.Begin() {
@@ -463,6 +473,41 @@ func marshal(v any) (json.RawMessage, *Error) {
 		return nil, actionError(err)
 	}
 	return b, nil
+}
+
+// restoreDump atende o db.restore: le o dump do resto da conexao e responde
+// quando o restore termina. Devolve falso (a conexao continua) so quando os
+// parametros nao servem e nada do dump foi lido.
+func (s *server) restoreDump(c *conn, m message, buffered, rest io.Reader) bool {
+	var p core.DumpRestoreRequest
+	if err := params(m, &p); err != nil {
+		c.send(message{ID: m.ID, Error: err})
+		return false
+	}
+	// sem o \n que fecha a linha do pedido: o decoder para antes dele
+	dump := bufio.NewReader(io.MultiReader(buffered, rest))
+	if b, err := dump.Peek(1); err == nil && b[0] == '\n' {
+		dump.Discard(1)
+	}
+	if !s.calls.Begin() {
+		c.send(message{ID: m.ID, Error: &Error{Code: CodeActionFailed, Message: ErrShuttingDown}})
+		return true
+	}
+	defer s.calls.End()
+	restorer, ok := s.api.(core.DumpRestorer)
+	if !ok {
+		c.send(message{ID: m.ID, Error: &Error{Code: CodeActionFailed, Message: "este daemon nao restaura dump"}})
+		return true
+	}
+	reply := message{ID: m.ID}
+	res, err := restorer.RestoreDump(s.work, p, dump)
+	if err != nil {
+		reply.Error = actionError(err)
+	} else if reply.Result, reply.Error = marshal(res); reply.Error != nil {
+		reply.Result = nil
+	}
+	c.send(reply)
+	return true
 }
 
 // shell atende o app.shell: abre o shell e manda o terminal (o mestre do

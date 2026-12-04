@@ -270,6 +270,18 @@ func RestoreCommand(e Engine, name string) ([]string, error) {
 	return nil, fmt.Errorf("banco %q nao suportado", e.Name)
 }
 
+// PgRestoreCommand e o comando, dentro do container do Postgres, que le do
+// stdin um dump no formato custom (pg_dump -Fc) pra dentro do database. Sai
+// sem dono e sem GRANT (os papeis da origem nao existem aqui) e numa
+// transacao so: um erro desfaz tudo.
+func PgRestoreCommand(name string) ([]string, error) {
+	if err := checkIdentifier(name); err != nil {
+		return nil, err
+	}
+	return []string{"pg_restore", "-U", "postgres", "-d", name, "--no-owner", "--no-privileges",
+		"--exit-on-error", "--single-transaction"}, nil
+}
+
 // validDB e um nome de database aceito no console (os do cais seguem o
 // Identifier: minusculas, numeros e _).
 var validDB = regexp.MustCompile(`^[A-Za-z0-9_]{1,63}$`)

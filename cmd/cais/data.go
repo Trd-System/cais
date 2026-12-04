@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
+	"sync/atomic"
 	"text/tabwriter"
 	"time"
 
 	"github.com/trdSystemDev/cais/internal/core"
 	"github.com/trdSystemDev/cais/internal/databases"
+	"github.com/trdSystemDev/cais/internal/ptyio"
 )
 
 // runBucket cria, lista e exclui buckets no Garage da infra.
@@ -97,13 +100,13 @@ func (e *cli) runDB(args []string) error {
 	sub, args := subcommand(args)
 	fs, socket := e.newFlags("db " + sub)
 	exts := fs.String("extensions", "", "extensoes do Postgres, separadas por virgula (ex: postgis)")
-	yes := fs.Bool("yes", false, "delete: nao pede confirmacao")
+	yes := fs.Bool("yes", false, "delete: nao pede confirmacao; restore: confirma que o database sera substituido")
 	imp := fs.Bool("import", false, "create: importa de outro servidor (pede a string de conexao)")
 	pos, err := e.parseInterspersed(fs, args)
 	if err != nil {
 		return err
 	}
-	if sub != "create" && sub != "list" && sub != "delete" {
+	if sub != "create" && sub != "list" && sub != "delete" && sub != "restore" {
 		return groupError("db", sub)
 	}
 	// a string de conexao tem a senha da origem: nunca por argumento
@@ -155,6 +158,8 @@ func (e *cli) runDB(args []string) error {
 			fmt.Fprintf(e.out, "Database %s criado no %s (host %s:%d, rede %s).\n", info.Name, info.Engine, info.Host, info.Port, info.Network)
 		}
 		fmt.Fprintf(e.out, "Ligue ao app com: cais app db <app> %s/%s (o app recebe as variaveis %s).\n", info.Engine, info.Name, strings.Join(info.Vars, ", "))
+	case "restore":
+		return e.restoreDump(ctx, c, pos, *yes)
 	case "delete":
 		if len(pos) != 2 {
 			return errors.New("uso: cais db delete postgres|mysql <nome> [-yes]")
@@ -215,6 +220,64 @@ func (e *cli) createImporting(ctx context.Context, c daemonAPI, req core.Databas
 	unsubscribe()
 	<-printed
 	return info, err
+}
+
+// restoreDump e o cais db restore: o dump vem pela entrada (o arquivo, ou o
+// ssh de quem roda cais -r) e vai pro daemon enquanto e lido. A entrada e o
+// arquivo, entao nao da pra perguntar: confirma com -yes.
+func (e *cli) restoreDump(ctx context.Context, c daemonAPI, pos []string, yes bool) error {
+	const usage = "uso: cais db restore postgres|mysql <nome> -yes < arquivo.dump"
+	if len(pos) != 2 {
+		return errors.New(usage)
+	}
+	if ptyio.IsTerminal(e.in) {
+		return errors.New("mande o dump pela entrada, " + usage)
+	}
+	if !yes {
+		return fmt.Errorf("restaurar substitui todo o conteudo do database %s/%s (as conexoes abertas caem) e nao tem volta: confirme com -yes\n%s", pos[0], pos[1], usage)
+	}
+	restorer, ok := c.(core.DumpRestorer)
+	if !ok {
+		return errors.New("este cliente nao restaura dump")
+	}
+	var sent atomic.Int64
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(3 * time.Second)
+		defer t.Stop()
+		var shown int64
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if n := sent.Load(); n > shown {
+					fmt.Fprintf(e.out, "  %s enviados\n", databases.HumanSize(n))
+					shown = n
+				}
+			}
+		}
+	}()
+	fmt.Fprintf(e.out, "Restaurando o dump no database %s/%s...\n", pos[0], pos[1])
+	res, err := restorer.RestoreDump(ctx, core.DumpRestoreRequest{Engine: pos[0], Name: pos[1]}, countingReader{e.in, &sent})
+	close(done)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(e.out, "Database %s/%s restaurado do dump (%s, %s).\n", res.Engine, res.Name, res.Format, databases.HumanSize(res.Bytes))
+	return nil
+}
+
+// countingReader conta o que ja foi lido.
+type countingReader struct {
+	r io.Reader
+	n *atomic.Int64
+}
+
+func (c countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 // dbSize e o espaco ocupado, ou ? se a instancia nao respondeu.

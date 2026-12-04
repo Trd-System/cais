@@ -138,7 +138,7 @@ pode e nao pode fazer em [docs/mcp.md](docs/mcp.md).
 - [Instalacao](docs/instalacao.md): opcoes do instalador, atualizar, desinstalar
 - [Setup e configuracao](docs/setup.md): proxy, servicos, `config.yaml`, avisos por e-mail
 - [Apps](docs/apps.md): deploy sem queda, formato do compose, rollback, homologacao, deploy automatico
-- [Bancos e storage](docs/bancos-e-storage.md): databases, importar de outro servidor, buckets S3 (importar de outro S3)
+- [Bancos e storage](docs/bancos-e-storage.md): databases, importar de outro servidor ou de um arquivo de dump, buckets S3 (importar de outro S3)
 - [Backups e disco](docs/backups.md): backup pro Google Drive, restore, limpeza de disco
 - [MCP](docs/mcp.md): deploy e status pelo Claude Code
 - [Desenvolvimento](docs/desenvolvimento.md): arquitetura, testar no PC, build e releases

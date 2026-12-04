@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
@@ -599,4 +600,61 @@ func (c *Client) OpenShell(ctx context.Context, req core.ShellRequest) (*os.File
 		syscall.Close(fd)
 	}
 	return os.NewFile(uintptr(fds[0]), "pty"), nil
+}
+
+var _ core.DumpRestorer = (*Client)(nil)
+
+// RestoreDump manda o pedido e depois o dump numa conexao nova, so pra ele,
+// e espera a resposta do restore. Se o daemon responde antes de ler tudo
+// (database que nao existe, formato recusado), a resposta e o erro.
+func (c *Client) RestoreDump(ctx context.Context, req core.DumpRestoreRequest, dump io.Reader) (core.DumpRestoreResult, error) {
+	var d net.Dialer
+	nc, err := d.DialContext(ctx, "unix", c.path)
+	if err != nil {
+		return core.DumpRestoreResult{}, err
+	}
+	defer nc.Close()
+	uc, ok := nc.(*net.UnixConn)
+	if !ok {
+		return core.DumpRestoreResult{}, errors.New("o restore precisa do socket unix do daemon")
+	}
+	params, _ := json.Marshal(req)
+	b, _ := json.Marshal(message{JSONRPC: "2.0", ID: 1, Method: MethodDatabaseRestore, Params: params})
+	sent := make(chan error, 1)
+	go func() {
+		if _, err := uc.Write(append(b, '\n')); err != nil {
+			sent <- err
+			return
+		}
+		_, err := io.Copy(uc, dump)
+		if err == nil {
+			err = uc.CloseWrite() // o fim do arquivo
+		}
+		sent <- err
+	}()
+	stop := context.AfterFunc(ctx, func() { nc.Close() })
+	defer stop()
+
+	var m message
+	if err := json.NewDecoder(uc).Decode(&m); err != nil {
+		select {
+		case serr := <-sent:
+			if serr != nil {
+				return core.DumpRestoreResult{}, fmt.Errorf("mandando o dump: %w", serr)
+			}
+		default:
+		}
+		if ctx.Err() != nil {
+			return core.DumpRestoreResult{}, ctx.Err()
+		}
+		return core.DumpRestoreResult{}, ErrDisconnected
+	}
+	if m.Error != nil {
+		return core.DumpRestoreResult{}, m.Error
+	}
+	var res core.DumpRestoreResult
+	if err := json.Unmarshal(m.Result, &res); err != nil {
+		return core.DumpRestoreResult{}, fmt.Errorf("resposta do restore: %w", err)
+	}
+	return res, nil
 }

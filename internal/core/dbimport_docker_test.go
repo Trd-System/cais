@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -8,13 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/trdSystemDev/cais/internal/config"
 	"github.com/trdSystemDev/cais/internal/docker"
+	"github.com/trdSystemDev/cais/internal/stacks"
 )
 
 // Importacao contra bancos de verdade, no docker: os destinos com as
@@ -140,6 +141,61 @@ SELECT count(*) FROM information_schema.VIEWS WHERE TABLE_SCHEMA = 'legado' AND 
 		}
 	})
 
+	// cais db restore: o dump custom (com dono legacy, que nao existe aqui)
+	// e o SQL com gzip substituem um database que ja tinha dados
+	t.Run("restore de arquivo", func(t *testing.T) {
+		if _, err := c.CreateDatabase(ctx, DatabaseRequest{Engine: "postgres", Name: "arquivo"}); err != nil {
+			t.Fatal(err)
+		}
+		_, pw, _ := c.dbCredentials("postgres", "arquivo")
+		asApp := []string{"psql", "-v", "ON_ERROR_STOP=1", "-q", "-At", "postgres://arquivo:" + pw + "@127.0.0.1/arquivo"}
+		sqlIn(t, pg, "CREATE TABLE antiga (x int);\n", asApp...)
+
+		custom, err := exec.Command("docker", "exec", srcPG, "pg_dump", "-Fc", "-U", "postgres", "legacydb").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := c.RestoreDump(ctx, DumpRestoreRequest{Engine: "postgres", Name: "arquivo"}, bytes.NewReader(custom))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Format != "custom" || res.Bytes != int64(len(custom)) {
+			t.Errorf("res %+v", res)
+		}
+		check := `
+SELECT count(*) FROM clientes;
+SELECT count(*) FROM pg_class WHERE relname = 'antiga';
+INSERT INTO vendas.pedidos (cliente) VALUES (1) RETURNING id, length(token);
+CREATE TABLE nova (x int);
+DROP TABLE nova;
+`
+		if out := sqlIn(t, pg, check, asApp...); out != "5000\n0\n20001|16" {
+			t.Errorf("depois do custom:\n%s", out)
+		}
+
+		plain, err := exec.Command("docker", "exec", srcPG, "sh", "-c",
+			"pg_dump --no-owner --no-privileges -U postgres legacydb | gzip").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res, err = c.RestoreDump(ctx, DumpRestoreRequest{Engine: "postgres", Name: "arquivo"}, bytes.NewReader(plain)); err != nil {
+			t.Fatal(err)
+		}
+		if res.Format != "sql (gzip)" {
+			t.Errorf("res %+v", res)
+		}
+		if out := sqlIn(t, pg, check, asApp...); out != "5000\n0\n20001|16" {
+			t.Errorf("depois do sql:\n%s", out)
+		}
+		// o app continua entrando com a mesma senha (testado acima) e o
+		// dump com dono da origem em SQL explica o que fazer
+		withOwner, _ := exec.Command("docker", "exec", srcPG, "pg_dump", "-U", "postgres", "legacydb").Output()
+		_, err = c.RestoreDump(ctx, DumpRestoreRequest{Engine: "postgres", Name: "arquivo"}, bytes.NewReader(withOwner))
+		if err == nil || !strings.Contains(err.Error(), "--no-owner") {
+			t.Errorf("err = %v", err)
+		}
+	})
+
 	t.Run("senha errada nao deixa nada", func(t *testing.T) {
 		_, err := c.CreateDatabase(ctx, DatabaseRequest{Engine: "postgres", Name: "errada",
 			Source: "postgres://legacy:errada@" + srcPG + "/legacydb"})
@@ -192,18 +248,14 @@ CREATE DEFINER='legacy'@'%' TRIGGER t_upd BEFORE UPDATE ON produtos FOR EACH ROW
 CREATE DEFINER='legacy'@'%' PROCEDURE conta(OUT n INT) SELECT count(*) INTO n FROM produtos;
 `
 
-// stackImage e a imagem que a stack do cais usa (do template).
+// stackImage e a imagem que a stack do cais usa (a versao padrao).
 func stackImage(t *testing.T, stack string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "stacks", "templates", stack, "docker-compose.yml.tmpl"))
-	if err != nil {
-		t.Fatal(err)
+	img, ok := stacks.Images[stack]
+	if !ok {
+		t.Fatalf("stack %s sem imagem", stack)
 	}
-	m := regexp.MustCompile(`(?m)^\s*image:\s*(\S+)`).FindSubmatch(b)
-	if m == nil {
-		t.Fatalf("template de %s sem image", stack)
-	}
-	return string(m[1])
+	return img.Repo + ":" + img.Default
 }
 
 func randomSuffix(t *testing.T) string {
