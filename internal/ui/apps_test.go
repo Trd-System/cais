@@ -690,6 +690,10 @@ func TestAppsHomologacaoEPromocao(t *testing.T) {
 	click(t, m, "new-auto")
 	click(t, m, "new-create")
 	waitFor(t, m, "homologacao de loja")
+	// o galho sai da producao e chega na linha do nome dela
+	if s := screen(m); !strings.Contains(s, "└─│ · loja-homolog") {
+		t.Errorf("sem o galho da homologacao:\n%s", s)
+	}
 	h := appState(t, m, "loja-homolog")
 	if h.PromoteTo != "loja" || !h.AutoDeploy {
 		t.Fatalf("homologacao criada: %+v", h.App)
@@ -861,3 +865,12 @@ func TestAppsListaRola(t *testing.T) {
 }
 
 var shellsOpened atomic.Int32
+
+func TestGalhoDaHomologacao(t *testing.T) {
+	if got := branch(4, false); got != "│ \n└─\n  \n  " {
+		t.Errorf("ultima:\n%s", got)
+	}
+	if got := branch(4, true); got != "│ \n├─\n│ \n│ " {
+		t.Errorf("com outra embaixo:\n%s", got)
+	}
+}

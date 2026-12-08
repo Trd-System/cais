@@ -70,10 +70,10 @@ func (p *appsPage) appCard(a core.AppStatus, i, w int) string {
 	sel := !p.creating && i == p.sel
 	title := t.bold().Render(mark+" "+a.Name) + "  " + t.fg(c).Render(status)
 	sub := t.fg(t.muted).Render(a.Repo)
-	cw, indent := w-4, ""
+	cw, child := w-4, false
 	if prod := p.app(a.PromoteTo); prod != nil && p.matches(*prod) {
-		// homologacao: embaixo da producao, recuada
-		cw, indent = w-6, "  "
+		// homologacao: embaixo da producao, recuada, com o galho da arvore
+		cw, child = w-6, true
 		sub = t.fg(t.muted).Render("homologacao de " + a.PromoteTo)
 	}
 	if a.AutoDeploy {
@@ -81,10 +81,30 @@ func (p *appsPage) appCard(a core.AppStatus, i, w int) string {
 	}
 	// a largura do painel inclui borda e padding: sobram cw-4 colunas
 	card := t.panel(sel, cw, 2).Render(ansi.Truncate(title, cw-4, "…") + "\n" + ansi.Truncate(sub, cw-4, "…"))
-	if indent != "" {
-		card = lipgloss.NewStyle().MarginLeft(len(indent)).Render(card)
+	if child {
+		more := slices.ContainsFunc(p.list[i+1:], func(o core.AppStatus) bool { return o.PromoteTo == a.PromoteTo && p.matches(o) })
+		card = lipgloss.JoinHorizontal(lipgloss.Top, t.fg(t.muted).Render(branch(lipgloss.Height(card), more)), card)
 	}
 	return card
+}
+
+// branch e o galho que liga o cartao da homologacao a producao, como no
+// tree: na linha do nome, e descendo ate a proxima se ha mais de uma.
+func branch(h int, more bool) string {
+	lines := make([]string, h)
+	for i := range lines {
+		switch {
+		case i == 1 && more:
+			lines[i] = "├─"
+		case i == 1:
+			lines[i] = "└─"
+		case i == 0 || more:
+			lines[i] = "│ "
+		default:
+			lines[i] = "  "
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // listWindow diz ate onde (exclusivo) cabem os cartoes a partir de top em
