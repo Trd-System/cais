@@ -611,6 +611,14 @@ func (p *setupPage) visible(it *item) bool {
 		if p.ghLink == "" || p.ghInstall {
 			return false
 		}
+	case "accTUI", "accAdmin", "accSave", "accCancel":
+		if p.acc.fp == "" {
+			return false
+		}
+	case "accUser", "accPass", "accPass2":
+		if p.acc.fp == "" || !p.acc.admin {
+			return false
+		}
 	}
 	return it.section == p.sec || (it.section < 0 && p.sec < secBackups)
 }
@@ -690,7 +698,7 @@ func (p *setupPage) activate(it *item) tea.Cmd {
 		}
 	case it.id == "sshClose":
 		return p.sshClose()
-	case strings.HasPrefix(it.id, "akrm:") || strings.HasPrefix(it.id, "akuse:") || strings.HasPrefix(it.id, "adrm:") || it.id == "accAddTUI" || it.id == "accAddAdmin":
+	case strings.HasPrefix(it.id, "akrm:") || strings.HasPrefix(it.id, "aked:") || strings.HasPrefix(it.id, "adrm:") || strings.HasPrefix(it.id, "acc"):
 		return p.accessActivate(it.id, accArmed)
 	case it.id == "rbOnce" || it.id == "rbAuto" || it.id == "rbAutoOff" || it.id == "rbCancel":
 		return p.reboot(it.id)
@@ -888,6 +896,7 @@ func (p *setupPage) key(msg tea.KeyPressMsg) tea.Cmd {
 	if it.kind == kindInput {
 		ti, cmd := it.input.Update(msg)
 		*it.input = ti
+		p.syncKey()
 		return cmd
 	}
 	return nil
@@ -1134,6 +1143,7 @@ func (p *setupPage) paste(msg tea.PasteMsg) tea.Cmd {
 	}
 	ti, cmd := it.input.Update(msg)
 	*it.input = ti
+	p.syncKey()
 	return cmd
 }
 

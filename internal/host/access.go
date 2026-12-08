@@ -332,6 +332,50 @@ func RemoveKey(ctx context.Context, sys System, fingerprint string) (string, err
 	return cmpOr(key.Comment, key.Fingerprint) + " nao entra mais (saiu de " + strings.Join(key.Users, ", ") + ")", nil
 }
 
+// RevokeAdmin deixa a chave so na TUI: ela sai das contas dos admins e do
+// root (de onde o harden a traria de volta) e fica no cais. As contas ficam:
+// podem ter outras chaves, ou rodar algo na VPS (RemoveAdmin as tira).
+func RevokeAdmin(ctx context.Context, sys System, fingerprint string) (string, error) {
+	if sys.Geteuid() != 0 {
+		return "", errors.New("precisa de root")
+	}
+	a, err := ListAccess(ctx, sys)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(a.Keys, func(k SSHKey) bool { return k.Fingerprint == fingerprint })
+	if i < 0 {
+		return "", errors.New("chave nao encontrada (ja saiu?)")
+	}
+	key := a.Keys[i]
+	homes, _ := accessUsers(ctx, sys)
+	if !a.TUI {
+		return "", errors.New("sem o usuario cais (o install.sh rodou sem --ssh) a chave ficaria sem entrar em lugar nenhum: use o remover")
+	}
+	if err := keepsAnAdmin(ctx, sys, a, []string{fingerprint}, ""); err != nil {
+		return "", err
+	}
+	// a TUI antes: uma falha no meio nao deixa a pessoa sem nada
+	if _, err := addKey(ctx, sys, CaisUser, homes[CaisUser], key.Key); err != nil {
+		return "", err
+	}
+	var from []string
+	for _, u := range key.Users {
+		if u == CaisUser {
+			continue
+		}
+		if _, err := dropKeys(ctx, sys, u, homes[u], []string{fingerprint}); err != nil {
+			return "", err
+		}
+		from = append(from, u)
+	}
+	label := cmpOr(key.Comment, key.Fingerprint)
+	if len(from) == 0 {
+		return label + " ja entrava so na TUI: nada mudou", nil
+	}
+	return label + " entra so na TUI (saiu de " + strings.Join(from, ", ") + ")", nil
+}
+
 // RemoveAdmin tira o admin: sai do sudo, a conta expira (o SSH recusa ate
 // com chave) e as chaves dele saem do authorized_keys dele e do cais (e do
 // root) quando nenhum outro admin as usa. A pasta dele fica.

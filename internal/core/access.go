@@ -11,9 +11,11 @@ import (
 // Fora do MCP: a IA nao da nem tira acesso.
 
 // RemoveAccessRequest tira o acesso: uma chave de todo lugar
-// (Fingerprint) ou um admin inteiro (Admin).
+// (Fingerprint; com KeepTUI, de todo lugar menos a TUI) ou um admin inteiro
+// (Admin).
 type RemoveAccessRequest struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
+	KeepTUI     bool   `json:"keep_tui,omitempty"`
 	Admin       string `json:"admin,omitempty"`
 }
 
@@ -27,13 +29,15 @@ func (c *Core) AddAccess(ctx context.Context, req host.AccessRequest) (string, e
 	return c.changeAccess(ctx, func(ctx context.Context) (string, error) { return c.deps.AddAccess(ctx, req) })
 }
 
-// RemoveAccess tira uma chave de todo lugar ou um admin.
+// RemoveAccess tira uma chave (de todo lugar ou so de admin) ou um admin.
 func (c *Core) RemoveAccess(ctx context.Context, req RemoveAccessRequest) (string, error) {
 	switch {
 	case (req.Fingerprint == "") == (req.Admin == ""):
 		return "", errors.New("diga a chave (fingerprint) ou o admin a tirar")
 	case req.Admin != "":
 		return c.changeAccess(ctx, func(ctx context.Context) (string, error) { return c.deps.RemoveAdmin(ctx, req.Admin) })
+	case req.KeepTUI:
+		return c.changeAccess(ctx, func(ctx context.Context) (string, error) { return c.deps.RevokeAdmin(ctx, req.Fingerprint) })
 	}
 	return c.changeAccess(ctx, func(ctx context.Context) (string, error) { return c.deps.RemoveKey(ctx, req.Fingerprint) })
 }

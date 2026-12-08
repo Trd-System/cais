@@ -157,3 +157,29 @@ func TestAdminSemDocker(t *testing.T) {
 		t.Errorf("%v", f.groups["maria"])
 	}
 }
+
+// tirar so o admin: a chave sai dos admins e do root e fica na TUI; a conta
+// continua
+func TestRevokeAdmin(t *testing.T) {
+	ctx := context.Background()
+	f := accessVPS(t)
+	if _, err := RevokeAdmin(ctx, f, fp(t, keyPatrick)); err == nil || !strings.Contains(err.Error(), "trancado fora") {
+		t.Fatalf("tirou o ultimo admin: %v", err)
+	}
+	if _, err := AddAccess(ctx, f, AccessRequest{Key: keyMaria, Admin: "maria", Password: "s3nha-forte"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RevokeAdmin(ctx, f, fp(t, keyPatrick)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.files[rootKeys], "patrick") || strings.Contains(f.files["/home/deploy/.ssh/authorized_keys"], "patrick") ||
+		!strings.Contains(f.files["/home/cais/.ssh/authorized_keys"], keyPatrick) {
+		t.Errorf("chaves: %q", f.files)
+	}
+	if !slices.Contains(f.groups["deploy"], "sudo") || f.expired["deploy"] {
+		t.Error("mexeu na conta deploy")
+	}
+	if d, err := RevokeAdmin(ctx, f, fp(t, keyPatrick)); err != nil || !strings.Contains(d, "nada mudou") {
+		t.Errorf("de novo: %q %v", d, err)
+	}
+}

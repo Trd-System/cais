@@ -49,6 +49,7 @@ type Deps struct {
 	ListAccess       func(context.Context) (host.Access, error)
 	AddAccess        func(context.Context, host.AccessRequest) (string, error)
 	RemoveKey        func(ctx context.Context, fingerprint string) (string, error)
+	RevokeAdmin      func(ctx context.Context, fingerprint string) (string, error)
 	RemoveAdmin      func(ctx context.Context, user string) (string, error)
 	RebootStatus     func(context.Context) host.Reboot
 	ScheduleReboot   func(context.Context, time.Time) error
@@ -273,6 +274,9 @@ func New(d Deps) *Core {
 		d.AddAccess = func(ctx context.Context, r host.AccessRequest) (string, error) {
 			return host.AddAccess(ctx, host.Local(), r)
 		}
+	}
+	if d.RevokeAdmin == nil {
+		d.RevokeAdmin = func(ctx context.Context, fp string) (string, error) { return host.RevokeAdmin(ctx, host.Local(), fp) }
 	}
 	if d.RemoveKey == nil {
 		d.RemoveKey = func(ctx context.Context, fp string) (string, error) { return host.RemoveKey(ctx, host.Local(), fp) }

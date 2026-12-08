@@ -31,7 +31,7 @@ const (
 var helps = map[int]string{
 	tabDashboard: "↑↓/roda rola · enter/r verifica · ",
 	tabApps:      "↑↓ app · / busca · ←→ secao · enter/tab entra no formulario · esc volta · n novo app · ",
-	tabInfra:     "↑↓ card · ←→ secao · enter/tab entra nos botoes · esc volta · a aplica · r atualiza · ",
+	tabInfra:     "↑↓ card · / busca · ←→ secao · enter/tab entra · esc volta · a aplica · r atualiza · ",
 	tabSetup:     "←→ secao · enter/tab entra · ctrl+s salva · ",
 }
 
@@ -233,12 +233,26 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.MouseClickMsg:
+		if m.tab == tabInfra && !m.disconnected && m.db.open() && m.db.startCredSelection(msg) {
+			m.logSelection = logSelection{}
+			return m, nil
+		}
 		if m.startLogSelection(msg) {
 			return m, nil
 		}
 		m.logSelection = logSelection{}
 		return m, nil
+	case openLinksMsg:
+		m.linksOpen = len(m.copyables()) > 0
+		return m, nil
 	case tea.MouseMotionMsg:
+		if m.db.sel.dragging {
+			if msg.Button != tea.MouseLeft || m.db.creds == nil {
+				return m, m.db.finishCredSelection(msg.X, msg.Y)
+			}
+			m.db.sel.to = m.db.credPos(msg.X, msg.Y)
+			return m, nil
+		}
 		if m.logSelection.dragging {
 			if msg.Button != tea.MouseLeft {
 				return m, m.finishLogSelection(msg.X, msg.Y)
@@ -249,6 +263,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.MouseWheelMsg:
 		m.logSelection = logSelection{}
+		m.db.sel = credSelection{} // os valores saem do lugar
 
 		if m.tab == tabApps && !m.disconnected && m.zones.Get("app-logs").InBounds(msg) {
 			m.scrollLogs(msg.Button == tea.MouseWheelUp)
@@ -310,6 +325,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.selectInfra((m.infraSel + 1) % n)
 	case tea.MouseReleaseMsg:
+		if m.db.sel.dragging {
+			return m, m.db.finishCredSelection(msg.X, msg.Y)
+		}
 		if m.logSelection.dragging && (msg.Button == tea.MouseLeft || msg.Button == tea.MouseNone) {
 			return m, m.finishLogSelection(msg.X, msg.Y)
 		}
@@ -580,7 +598,7 @@ func (m *model) View() tea.View {
 		help = "tab/↑↓ campo · ←→ escolhe · enter/espaco ativa · esc volta pras secoes · ctrl+s salva · "
 	}
 	if len(m.copyables()) > 0 {
-		help += "ctrl+t links pra selecionar · "
+		help += "ctrl+t textos pra selecionar · "
 	}
 	footer := m.th.fg(m.th.muted).Render(" clique ou 1-" + strconv.Itoa(len(tabs)) + " troca de aba · " + help + "ctrl+q sai")
 	bodyH := m.h - lipgloss.Height(header) - lipgloss.Height(footer)

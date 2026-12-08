@@ -185,22 +185,26 @@ horario do backup: ele atrasa o reinicio ate terminar.
 Com o SSH so por chave, o `ssh-copy-id` nao funciona mais (ele entra por
 senha): quem ja e admin cadastra a chave da pessoa. Em **Setup > Acessos**:
 
-- **Chaves**: cada chave publica (pelo comentario, ex: `maria@pc`, e a
-  impressao digital) e onde ela entra: `admin <nome>`, `TUI` (o `ssh
-  cais@vps`) e `root` (que nao entra pelo SSH depois do harden, mas o harden
-  copia as chaves dele). **Remover** (dois apertos) tira a chave de todo
-  lugar, senao o proximo harden ou Corrigir a traria de volta.
-- **Admins**: os usuarios do grupo `sudo`. **Remover admin** tira do `sudo`,
-  expira a conta (o SSH recusa ate com chave), tira do `docker` e tira as chaves so dele, dele e
-  do `cais`. A pasta `/home/<nome>` fica.
+- **A lista** tem uma linha por chave (pelo comentario, ex: `maria@pc`) e diz
+  se ela entra na **TUI** e se e **admin** (e com que usuario). `+root`
+  e a chave tambem no root, que nao entra pelo SSH depois do harden.
 - **Dar acesso**: cole a chave PUBLICA da pessoa (a linha do
-  `~/.ssh/id_ed25519.pub`; sem uma: `ssh-keygen -t ed25519`) e escolha:
-  - **Dar acesso a TUI**: so o `ssh cais@vps` (deploy, logs, apps; sem shell).
-    A TUI controla a VPS inteira, entao e pra quem administra os apps.
-  - **Dar acesso de admin**: um usuario proprio com shell, `sudo` e o grupo
-    `docker` (`ssh maria@vps`; roda o `docker` sem `sudo`), criado se faltar, com a senha do `sudo` (duas vezes; o SSH
-    continua so por chave). A chave entra tambem no `cais`, como a dos outros
-    admins. Um usuario por pessoa: nao compartilhe o `deploy`.
+  `~/.ssh/id_ed25519.pub`; sem uma: `ssh-keygen -t ed25519`), marque o que ela
+  pode e **Salvar**:
+  - **TUI**: o `ssh cais@vps` (deploy, logs, apps; sem shell). A TUI controla
+    a VPS inteira, entao e pra quem administra os apps.
+  - **Admin**: um usuario proprio com shell, `sudo` e o grupo `docker`
+    (`ssh maria@vps`), criado se faltar, com a senha do `sudo` (o SSH continua
+    so por chave). Todo admin entra tambem na TUI. Um usuario por pessoa: nao
+    compartilhe o `deploy`.
+- **Editar** abre a chave com os checks de hoje: marque o que falta, ou
+  desmarque o Admin pra ela ficar so na TUI (dois apertos).
+- **Remover** (dois apertos) tira a chave de todo lugar, root inclusive, senao
+  o proximo harden ou Corrigir a traria de volta.
+- **Usuarios admin sem chave** aparece quando a ultima chave de um usuario
+  saiu: ele nao entra mais, mas a conta e o `sudo` continuam (algo pode rodar
+  com ele). **Remover usuario** tira do `sudo` e do `docker` e expira a conta;
+  a pasta `/home/<nome>` fica.
 
 O cais recusa tirar a ultima chave de admin (ou do root, se o SSH ainda
 deixa ele entrar): todo mundo ficaria trancado fora.
@@ -218,6 +222,7 @@ sudo cais host access add joao.pub                 # so a TUI
 sudo cais host access add -admin maria maria.pub   # admin (pede a senha do sudo)
 echo 'ssh-ed25519 AAAA... joao@pc' | sudo cais host access add -
 sudo cais host access remove SHA256:...            # a chave, de todo lugar
+sudo cais host access remove -keep-tui SHA256:...  # so o admin: fica na TUI
 sudo cais host access remove -admin maria          # o admin
 ```
 

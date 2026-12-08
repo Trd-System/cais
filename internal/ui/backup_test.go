@@ -173,7 +173,7 @@ func TestBackupNoOneDrivePelaTUI(t *testing.T) {
 		t.Fatalf("copiou %q", got)
 	}
 	// ctrl+t: os links em texto puro, com o mouse solto pro terminal
-	if !strings.Contains(screen(m), "ctrl+t links pra selecionar") {
+	if !strings.Contains(screen(m), "ctrl+t textos pra selecionar") {
 		t.Fatalf("o rodape nao fala do ctrl+t:\n%s", screen(m))
 	}
 	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})

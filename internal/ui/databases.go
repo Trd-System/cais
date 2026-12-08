@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/trdSystemDev/cais/internal/buckets"
@@ -38,7 +39,8 @@ type dbPanel struct {
 	err     string
 	created *infraRow
 	list    []infraRow
-	done    string // aviso de exclusao feita
+	search  *textinput.Model // filtra a lista (nome do item ou do app ligado)
+	done    string           // aviso de exclusao feita
 
 	// importing e a importacao em andamento, pelo estado do core
 	importing *core.DBImport
@@ -46,6 +48,8 @@ type dbPanel struct {
 	// creds e a credencial aberta (tem a senha: some ao fechar, ao trocar
 	// de card e ao excluir); copied diz o que foi copiado dela
 	creds  *core.DatabaseCredentials
+	sel    credSelection // o trecho marcado com o mouse
+	credW  int           // a largura dos valores no ultimo desenho
 	copied string
 
 	// excluir: o nome do item aguardando confirmacao (digitar o nome)
@@ -104,6 +108,7 @@ func newDBPanel(api core.API, zones *zone.Manager, th theme) *dbPanel {
 	p.src = mk("opcional: postgres://...")
 	p.src.EchoMode = textinput.EchoPassword
 	p.src.CharLimit = 2048
+	p.search = mk("/ buscar pelo nome ou app")
 	p.delInput = mk("digite o nome")
 	p.setTheme(th)
 	return p
@@ -111,7 +116,7 @@ func newDBPanel(api core.API, zones *zone.Manager, th theme) *dbPanel {
 
 func (p *dbPanel) setTheme(th theme) {
 	p.th = th
-	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.delInput} {
+	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.search, p.delInput} {
 		th.styleInput(ti)
 	}
 }
@@ -119,9 +124,37 @@ func (p *dbPanel) setTheme(th theme) {
 func (p *dbPanel) open() bool { return p.engine != "" }
 
 // hideCreds tira a credencial da tela e da memoria.
-func (p *dbPanel) hideCreds() { p.creds, p.copied = nil, "" }
+func (p *dbPanel) hideCreds() { p.creds, p.copied, p.sel = nil, "", credSelection{} }
 
-// ids na ordem do Tab: o formulario (extensoes so no Postgres), as
+// shown sao os itens da lista que batem com a busca, pelo nome ou por um app
+// ligado.
+func (p *dbPanel) shown() []infraRow {
+	q := strings.ToLower(strings.TrimSpace(p.search.Value()))
+	if q == "" {
+		return p.list
+	}
+	var out []infraRow
+	for _, d := range p.list {
+		if slices.ContainsFunc(append([]string{d.name}, d.apps...), func(s string) bool { return strings.Contains(strings.ToLower(s), q) }) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// searched: a busca mudou. A credencial aberta e a confirmacao do excluir
+// fecham, pra nunca ficarem de um item que saiu da lista.
+func (p *dbPanel) searched(before string) {
+	if p.search.Value() == before {
+		return
+	}
+	p.hideCreds()
+	if !p.busy {
+		p.delName, p.err = "", ""
+	}
+}
+
+// ids na ordem do Tab: o formulario (extensoes so no Postgres), a busca, as
 // credenciais (so dos bancos) e o excluir de cada item da lista, e a
 // credencial ou a confirmacao aberta
 func (p *dbPanel) ids() []string {
@@ -132,14 +165,17 @@ func (p *dbPanel) ids() []string {
 	case "mysql":
 		ids = []string{"db-name", "db-src", "db-create"}
 	}
-	for _, d := range p.list {
+	if len(p.list) > 0 {
+		ids = append(ids, "db-search")
+	}
+	for _, d := range p.shown() {
 		if !p.buckets() {
 			ids = append(ids, "db-cred:"+d.name)
 		}
 		ids = append(ids, "db-del:"+d.name)
 	}
 	if p.creds != nil {
-		ids = append(ids, "db-cred-pass", "db-cred-url", "db-cred-tunnel", "db-cred-hide")
+		ids = append(ids, "db-cred-pass", "db-cred-url", "db-cred-tunnel", "db-cred-select", "db-cred-hide")
 	}
 	if p.delName != "" {
 		ids = append(ids, "db-del-confirm", "db-del-ok", "db-del-cancel")
@@ -161,6 +197,8 @@ func (p *dbPanel) input(id string) *textinput.Model {
 		return p.exts
 	case "db-src":
 		return p.src
+	case "db-search":
+		return p.search
 	case "db-del-confirm":
 		return p.delInput
 	}
@@ -172,7 +210,7 @@ func (p *dbPanel) typing() bool { return p.open() && p.active && p.input(p.focus
 // blur tira o foco do painel (foi pros botoes do servico ou saiu do card).
 func (p *dbPanel) blur() {
 	p.active = false
-	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.delInput} {
+	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.search, p.delInput} {
 		ti.Blur()
 	}
 }
@@ -196,7 +234,7 @@ func (p *dbPanel) setFocus(i int) tea.Cmd {
 func (p *dbPanel) show(engine string) tea.Cmd {
 	p.hideCreds()
 	p.engine, p.err, p.created, p.busy, p.list, p.done, p.delName, p.active = engine, "", nil, false, nil, "", "", false
-	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.delInput} {
+	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.search, p.delInput} {
 		ti.SetValue("")
 	}
 	p.name.Placeholder = "nome (ex: meu_app)"
@@ -212,7 +250,7 @@ func (p *dbPanel) close() {
 	p.hideCreds()
 	p.engine, p.delName, p.active = "", "", false
 	p.src.SetValue("") // tem senha: nao fica no campo depois de fechar
-	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.delInput} {
+	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.search, p.delInput} {
 		ti.Blur()
 	}
 }
@@ -329,6 +367,8 @@ func (p *dbPanel) press(id string) tea.Cmd {
 		case "db-cred-tunnel":
 			p.copied = "Comando do tunel copiado: troque <usuario>@<vps>."
 			return copyText(p.creds.Tunnel)
+		case "db-cred-select":
+			return func() tea.Msg { return openLinksMsg{} }
 		case "db-cred-hide":
 			i := slices.Index(p.ids(), "db-cred:"+p.creds.Database)
 			p.hideCreds()
@@ -381,6 +421,7 @@ func (p *dbPanel) update(msg tea.Msg) (tea.Cmd, bool) {
 		for _, ti := range []*textinput.Model{p.name, p.exts, p.src} {
 			ti.SetValue("")
 		}
+		p.search.SetValue("") // o novo aparece na lista
 		return p.listCmd(), true
 	case dbCredsMsg:
 		// trocou de card, abriu o excluir ou saiu do botao enquanto lia
@@ -417,6 +458,9 @@ func (p *dbPanel) key(msg tea.KeyPressMsg) tea.Cmd {
 	id := p.focusID()
 	switch k := msg.String(); k {
 	case "enter":
+		if id == "db-search" && len(p.shown()) == 0 {
+			return nil
+		}
 		if p.input(id) != nil {
 			return p.setFocus(p.focus + 1)
 		}
@@ -427,8 +471,10 @@ func (p *dbPanel) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	if ti := p.input(id); ti != nil {
+		before := p.search.Value()
 		v, cmd := ti.Update(msg)
 		*ti = v
+		p.searched(before)
 		return cmd
 	}
 	return nil
@@ -436,8 +482,10 @@ func (p *dbPanel) key(msg tea.KeyPressMsg) tea.Cmd {
 
 func (p *dbPanel) paste(msg tea.PasteMsg) tea.Cmd {
 	if ti := p.input(p.focusID()); ti != nil && p.open() && p.active {
+		before := p.search.Value()
 		v, cmd := ti.Update(msg)
 		*ti = v
+		p.searched(before)
 		return cmd
 	}
 	return nil
@@ -481,7 +529,7 @@ func (p *dbPanel) view(w int) string {
 	var buttons []string
 	for _, id := range p.ids() {
 		if id != "db-name" && id != "db-exts" && id != "db-src" && id != "db-create" {
-			continue // excluir: na lista e na confirmacao
+			continue // a busca e os botoes da lista, embaixo
 		}
 		focused := id == focusID
 		if ti := p.input(id); ti != nil {
@@ -537,7 +585,17 @@ func (p *dbPanel) view(w int) string {
 			strings.Join(c.vars, ", ")+".") + "\n")
 	}
 	if len(p.list) > 0 {
-		b.WriteString("\n" + t.bold().Render("Ja criados") + "\n")
+		list := p.shown()
+		count := fmt.Sprintf("  %d", len(p.list))
+		if len(list) != len(p.list) {
+			count = fmt.Sprintf("  %d de %d", len(list), len(p.list))
+		}
+		marker := "  "
+		if focusID == "db-search" {
+			marker = t.fg(t.accent).Bold(true).Render("› ")
+		}
+		b.WriteString("\n" + t.bold().Render("Ja criados") + muted.Render(count) + "\n")
+		b.WriteString(p.zones.Mark("db-search", marker+t.input(p.search, 41)) + "\n\n")
 		actions := func(name string) string {
 			del := p.zones.Mark("db-del:"+name, t.chip("✕ excluir", btnDanger, focusID == "db-del:"+name || p.delName == name))
 			if p.buckets() {
@@ -546,7 +604,11 @@ func (p *dbPanel) view(w int) string {
 			open := p.creds != nil && p.creds.Database == name
 			return p.zones.Mark("db-cred:"+name, t.chip("credenciais", btnNormal, focusID == "db-cred:"+name || open)) + " " + del
 		}
-		writeInfraRows(&b, nameLabel, p.list, t, w, actions)
+		if len(list) == 0 {
+			b.WriteString(muted.Render(ansi.Truncate("  Nada com \""+strings.TrimSpace(p.search.Value())+"\". esc limpa a busca.", w, "…")) + "\n")
+		} else {
+			writeInfraRows(&b, nameLabel, list, t, w, actions)
+		}
 	}
 	if p.creds != nil {
 		b.WriteString(p.viewCreds(w, focusID))
@@ -584,26 +646,27 @@ func (p *dbPanel) viewCreds(w int, focusID string) string {
 	wrap := lipgloss.NewStyle().Width(w)
 	var b strings.Builder
 	b.WriteString("\n" + t.bold().Render("Credenciais de "+c.Database) + "\n")
-	for _, f := range [][2]string{
-		{"Host", c.Host}, {"Porta", fmt.Sprint(c.Port)}, {"Database", c.Database},
-		{"Usuario", c.User}, {"Senha", c.Password}, {"URL", c.URL}, {"Tunel SSH", c.Tunnel},
-	} {
-		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, t.fg(t.muted).Width(14).Render("  "+f[0]),
-			t.fg(t.text).Width(max(w-14, 10)).Render(f[1])) + "\n")
+	// uma linha so, sempre no mesmo lugar: os valores nao pulam ao copiar
+	hint := t.fg(t.muted).Render(ansi.Truncate("  Clique no valor copia ele; arraste copia um trecho.", w, "…"))
+	if p.copied != "" {
+		hint = t.fg(t.ok).Render(ansi.Truncate("  "+p.copied+" Nao colou? ctrl+t e selecione pelo terminal.", w, "…"))
+	}
+	b.WriteString(hint + "\n")
+	p.credW = max(w-14, 10)
+	for i, f := range credFields(c) {
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, t.fg(t.muted).Width(14).Render("  "+f.label),
+			p.viewCredValue(i, f.value, p.credW)) + "\n")
 	}
 	b.WriteString(wrap.Inherit(t.fg(t.muted)).Render("Rode o tunel no seu computador, com o seu usuario da VPS (o usuario cais nao abre tunel), "+
 		"e conecte no host e na porta acima.") + "\n\n")
 	btn := func(id, label string, k btnKind) string { return p.zones.Mark(id, t.button(label, k, focusID == id)) }
 	row := []string{"  ", btn("db-cred-pass", "Copiar senha", btnNormal), " ", btn("db-cred-url", "Copiar URL", btnNormal)}
-	rest := []string{btn("db-cred-tunnel", "Copiar tunel", btnNormal), " ", btn("db-cred-hide", "Esconder", btnNeutral)}
+	rest := []string{btn("db-cred-tunnel", "Copiar tunel", btnNormal), " ", btn("db-cred-select", "Selecionar", btnNormal), " ", btn("db-cred-hide", "Esconder", btnNeutral)}
 	first, second := lipgloss.JoinHorizontal(lipgloss.Top, row...), lipgloss.JoinHorizontal(lipgloss.Top, rest...)
 	if lipgloss.Width(first)+1+lipgloss.Width(second) <= w {
 		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, first, " ", second) + "\n")
 	} else {
 		b.WriteString(first + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, "  ", second) + "\n")
-	}
-	if p.copied != "" {
-		b.WriteString(wrap.Foreground(t.ok).Render(p.copied+" Se nao colar, ctrl+t mostra pra selecionar com o mouse.") + "\n")
 	}
 	return b.String()
 }

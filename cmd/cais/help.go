@@ -193,7 +193,7 @@ As sessoes ja abertas continuam.
 
 Funciona sem o servico do cais (so o binario). O mesmo pela TUI: Setup >
 Seguranca > Fechar o SSH publico.`},
-		{name: "host access", usage: "host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]", short: "quem entra pelo SSH; da acesso a uma chave (so a TUI ou\nadmin) e tira", long: `
+		{name: "host access", usage: "host access [add [-admin NOME] arquivo.pub|- | remove [-keep-tui] SHA256:...|-admin NOME]", short: "quem entra pelo SSH; da acesso a uma chave (so a TUI ou\nadmin) e tira", long: `
 O SSH so entra por chave: cada pessoa com a propria, e tire quando ela sair.
   cais host access                      lista as chaves (e onde entram) e os admins
   cais host access add joao.pub         so a TUI: ssh cais@vps (deploy, logs,
@@ -204,6 +204,8 @@ O SSH so entra por chave: cada pessoa com a propria, e tire quando ela sair.
                                         (criado se faltar; pede a senha do sudo)
   cais host access remove SHA256:...    tira a chave de todo lugar (admins, TUI
                                         e root)
+  cais host access remove -keep-tui SHA256:...
+                                        tira so o admin: a chave fica na TUI
   cais host access remove -admin maria  tira o admin: sai do sudo, a conta
                                         expira e as chaves so dele saem
 A chave e a PUBLICA (o .pub); "-" le da entrada (echo 'ssh-ed25519 ...' |

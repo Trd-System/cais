@@ -126,6 +126,12 @@ func testCore(t *testing.T, check func(context.Context) docker.Status) (*core.Co
 			vps.removed = append(vps.removed, fp)
 			return "chave tirada", nil
 		},
+		RevokeAdmin: func(_ context.Context, fp string) (string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			vps.removed = append(vps.removed, "so-tui:"+fp)
+			return "ficou so na TUI", nil
+		},
 		RemoveAdmin: func(_ context.Context, u string) (string, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -898,6 +904,73 @@ func TestInfraCredenciaisDoBanco(t *testing.T) {
 	hidden("em outro card")
 	if slices.Contains(m.db.ids(), "db-cred:loja-fotos") {
 		t.Error("bucket com credenciais de banco")
+	}
+}
+
+// a busca da lista: / leva pra ela, filtra pelo nome ou pelo app ligado, o
+// enter vai pro primeiro achado e o esc limpa; o que abriu de um item some
+// quando a busca muda
+func TestInfraBuscaNaLista(t *testing.T) {
+	c, _, _ := testCore(t, okChecker)
+	setupDone(t, c, "proxy", "postgres")
+	ctx := context.Background()
+	for _, n := range []string{"geocrm", "loja", "medko"} {
+		c.CreateDatabase(ctx, core.DatabaseRequest{Engine: "postgres", Name: n})
+	}
+	m := open(t, c)
+	click(t, m, "tab:Infra")
+	click(t, m, "stack:postgres")
+	waitFor(t, m, "buscar pelo nome ou app")
+	for i := range m.db.list {
+		if m.db.list[i].name == "geocrm" {
+			m.db.list[i].apps = []string{"vendas"}
+		}
+	}
+	key := func(k tea.KeyPressMsg) { t.Helper(); run(t, m, m.key(k)) }
+	write := func(s string) {
+		for _, r := range s {
+			key(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
+	shown := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, d := range m.db.shown() {
+			got = append(got, d.name)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("lista %v, esperava %v", got, want)
+		}
+	}
+	write("/")
+	if m.db.focusID() != "db-search" || !m.db.typing() || m.db.search.Value() != "" {
+		t.Fatalf("/ foi pra %q, busca %q", m.db.focusID(), m.db.search.Value())
+	}
+	write("MED")
+	shown("medko")
+	if v := m.db.view(100); !strings.Contains(v, "1 de 3") || strings.Contains(v, "geocrm") {
+		t.Errorf("a tela nao filtrou:\n%s", v)
+	}
+	key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.db.focusID() != "db-cred:medko" {
+		t.Fatalf("enter foi pra %q", m.db.focusID())
+	}
+	key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	waitFor(t, m, "Credenciais de medko")
+	write("/")
+	write("x")
+	shown()
+	if m.db.creds != nil || !strings.Contains(m.db.view(100), "esc limpa a busca") {
+		t.Error("a credencial ficou aberta sem o item na lista")
+	}
+	key(tea.KeyPressMsg{Code: tea.KeyEscape})
+	shown("geocrm", "loja", "medko")
+	write("vendas")
+	shown("geocrm")
+	key(tea.KeyPressMsg{Code: tea.KeyEscape})
+	key(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.infraForm {
+		t.Error("o segundo esc nao saiu do formulario")
 	}
 }
 

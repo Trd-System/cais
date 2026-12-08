@@ -371,7 +371,7 @@ func TestSetupSubAbasPeloTeclado(t *testing.T) {
 	key(tea.KeyRight)
 	waitFor(t, m, "Checar de novo")
 	key(tea.KeyRight)
-	waitFor(t, m, "Dar acesso de admin")
+	waitFor(t, m, "Cole a chave PUBLICA")
 	key(tea.KeyRight)
 	waitFor(t, m, "GitHub App")
 	press(t, m, "1")
@@ -636,78 +636,114 @@ func TestSetupPrepararLinhaDoTempo(t *testing.T) {
 	}
 }
 
-// os Acessos: lista quem entra, da acesso so a TUI ou como admin (a senha
-// confere e sai do campo) e tira com dois apertos
+// os Acessos: uma linha por chave com o que ela pode; a chave colada abre os
+// checks (TUI e admin, com os campos dele), o Editar os traz marcados, e
+// tirar pede dois apertos
 func TestSetupAcessos(t *testing.T) {
 	m, _ := openSetup(t)
 	click(t, m, "setup-sec:Acessos")
 	waitFor(t, m, "patrick@note")
 	s := screen(m)
-	for _, want := range []string{"root · admin deploy · TUI", "deploy  1 chave(s)", "Dar acesso a TUI", "Dar acesso de admin"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("falta %q:\n%s", want, s)
-		}
+	if !strings.Contains(s, "✓ TUI") || !strings.Contains(s, "✓ admin deploy") || strings.Contains(s, "[ ] Admin") || strings.Contains(s, "Salvar") {
+		t.Errorf("lista, ou checks sem chave:\n%s", s)
+	}
+	paste := func(v string) {
+		t.Helper()
+		m.setup.acc.key.SetValue("")
+		click(t, m, "accKey")
+		m.Update(tea.PasteMsg{Content: v})
 	}
 
-	// chave privada nao vai
-	m.setup.acc.key.SetValue("-----BEGIN OPENSSH PRIVATE KEY-----")
-	click(t, m, "accAddTUI")
+	// chave privada nao abre os checks
+	paste("-----BEGIN OPENSSH PRIVATE KEY-----")
 	waitFor(t, m, "isso e a chave PRIVADA")
+	if strings.Contains(screen(m), "Salvar") {
+		t.Error("checks com a chave invalida")
+	}
+
+	// chave nova: a TUI ja marcada, sem os campos do admin
 	const joao = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBk4wXnWdS7nV8jYqE3cT2oK9pL5mR1hU6aZ0xF4gQ7e joao@pc"
-	m.setup.acc.key.SetValue(joao)
-	click(t, m, "accAddTUI")
-	waitFor(t, m, "joao@pc")
+	paste(joao)
+	waitFor(t, m, "Chave nova: joao@pc")
+	if s := screen(m); !strings.Contains(s, "[x] TUI") || !strings.Contains(s, "[ ] Admin") || strings.Contains(s, "Senha do sudo") {
+		t.Fatalf("checks da chave nova:\n%s", s)
+	}
+	click(t, m, "accTUI")
+	click(t, m, "accSave")
+	waitFor(t, m, "Marque a TUI, o Admin ou os dois")
+	click(t, m, "accTUI")
+	click(t, m, "accSave")
 	waitFor(t, m, "acesso dado")
+	waitFor(t, m, "✗ admin")
 	if len(testVPS.added) != 1 || testVPS.added[0].Admin != "" || m.setup.acc.key.Value() != "" {
 		t.Fatalf("tui: %+v, campo %q", testVPS.added, m.setup.acc.key.Value())
 	}
 
-	// o campo vazio pede a chave; o Usar poe a do joao no campo (pra dar
-	// admin a quem ja entra na TUI) e leva pro Admin
-	m.setup.acc.user.SetValue("joao")
-	click(t, m, "accAddAdmin")
-	waitFor(t, m, "cole a chave publica da pessoa")
+	// editar: os checks que ela tem; marcar o admin abre os campos, com o
+	// usuario sugerido, e a senha confere
 	_, kj, _ := host.ParseKey(joao)
-	click(t, m, "akuse:"+kj.Fingerprint)
-	waitFor(t, m, "Chave de joao@pc no campo")
-	if m.setup.acc.key.Value() != joao || m.setup.items[m.setup.focus].id != "accUser" {
-		t.Fatalf("usar: %q, foco %q", m.setup.acc.key.Value(), m.setup.items[m.setup.focus].id)
+	click(t, m, "aked:"+kj.Fingerprint)
+	waitFor(t, m, "Acesso de joao@pc")
+	click(t, m, "accAdmin")
+	waitFor(t, m, "Senha do sudo")
+	click(t, m, "accTUI")
+	waitFor(t, m, "Todo admin entra tambem na TUI")
+	if m.setup.acc.user.Value() != "joao" || !m.setup.acc.tui {
+		t.Fatalf("editar: usuario %q, tui %v", m.setup.acc.user.Value(), m.setup.acc.tui)
 	}
-	// a chave no campo diz onde ja entra; uma nova, que ainda nao entra
-	waitFor(t, m, "Essa chave ja entra: TUI")
-	m.setup.acc.key.SetValue("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHnD6ePWgnF2tO2Tu7NfQ8cFTaPhrYm2pXkF0hm8iEh3 maria@pc")
-	waitFor(t, m, "Chave nova: maria@pc ainda nao entra.")
-	m.setup.acc.key.SetValue("")
-	m.setup.acc.user.SetValue("")
-
-	// admin: senhas diferentes nao vao
-	const maria = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHnD6ePWgnF2tO2Tu7NfQ8cFTaPhrYm2pXkF0hm8iEh3 maria@pc"
-	m.setup.acc.key.SetValue(maria)
-	m.setup.acc.user.SetValue("maria")
 	m.setup.acc.pass.SetValue("s3nha-forte")
 	m.setup.acc.pass2.SetValue("outra")
-	click(t, m, "accAddAdmin")
+	click(t, m, "accSave")
 	waitFor(t, m, "As senhas nao conferem.")
 	m.setup.acc.pass2.SetValue("s3nha-forte")
-	click(t, m, "accAddAdmin")
-	waitFor(t, m, "maria  1 chave(s)")
-	if r := testVPS.added[1]; r.Admin != "maria" || r.Password != "s3nha-forte" || m.setup.acc.pass.Value() != "" {
+	click(t, m, "accSave")
+	waitFor(t, m, "acesso dado")
+	if r := testVPS.added[1]; r.Admin != "joao" || r.Password != "s3nha-forte" || m.setup.acc.pass.Value() != "" {
 		t.Fatalf("admin: %+v", r)
 	}
 
-	// tirar: o primeiro aperto so pergunta
-	click(t, m, "akrm:SHA256:patrick")
-	waitFor(t, m, "Aperte de novo pra confirmar")
+	// desmarcar o admin: dois apertos, e a chave fica na TUI
+	const maria = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHnD6ePWgnF2tO2Tu7NfQ8cFTaPhrYm2pXkF0hm8iEh3 maria@pc"
+	_, km, _ := host.ParseKey(maria)
+	paste(maria)
+	click(t, m, "accAdmin")
+	click(t, m, "accSave")
+	waitFor(t, m, "✓ admin maria")
+	click(t, m, "aked:"+km.Fingerprint)
+	waitFor(t, m, "[x] Admin")
+	click(t, m, "accAdmin")
+	click(t, m, "accSave")
+	waitFor(t, m, "Tirar o admin dessa chave (maria)?")
 	if len(testVPS.removed) > 0 {
 		t.Fatal("tirou no primeiro aperto")
 	}
+	click(t, m, "accSave")
+	waitFor(t, m, "ficou so na TUI")
+
+	// remover a chave: o primeiro aperto so pergunta
+	click(t, m, "akrm:SHA256:patrick")
+	waitFor(t, m, "Aperte de novo pra confirmar")
 	click(t, m, "akrm:SHA256:patrick")
 	waitFor(t, m, "chave tirada")
-	click(t, m, "adrm:maria")
-	click(t, m, "adrm:maria")
-	waitFor(t, m, "admin tirado")
-	if !slices.Equal(testVPS.removed, []string{"SHA256:patrick", "admin:maria"}) {
+	if !slices.Equal(testVPS.removed, []string{"so-tui:" + km.Fingerprint, "SHA256:patrick"}) {
 		t.Errorf("tirados: %q", testVPS.removed)
+	}
+
+	// admin sem chave nenhuma continua a vista, pra tirar a conta
+	m.setup.acc.a.Admins = append(m.setup.acc.a.Admins, host.Admin{Name: "antigo"})
+	m.setup.rebuild()
+	waitFor(t, m, "Usuarios admin sem chave")
+	click(t, m, "adrm:antigo")
+	click(t, m, "adrm:antigo")
+	waitFor(t, m, "admin tirado")
+}
+
+func TestSuggestUser(t *testing.T) {
+	for in, want := range map[string]string{"maria@pc": "maria", "patrick.n.souza@outlook.com": "patricknsouza", "Francisco@Mac": "francisco",
+		"script-deploy": "script-deploy", "root@vps": "", "123@x": "", "": ""} {
+		if got := suggestUser(in); got != want {
+			t.Errorf("%q: %q, esperava %q", in, got, want)
+		}
 	}
 }
 

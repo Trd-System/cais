@@ -21,14 +21,18 @@ ocupado.
 ### Ver as credenciais
 
 Pra conectar com um cliente no seu computador (DBeaver, TablePlus, psql), use
-o botao **credenciais** do database na lista (aba **Infra**, card do banco) ou:
+o botao **credenciais** do database na lista (aba **Infra**, card do banco; `/`
+busca na lista pelo nome ou pelo app ligado) ou:
 
 ```sh
 cais db credentials postgres meu_app
 ```
 
 Mostra host, porta, database, usuario, senha, a URL pronta e o comando do
-tunel SSH; na TUI, com botoes de copiar. O banco so escuta no loopback da VPS:
+tunel SSH. Na TUI, clicar num valor copia ele e arrastar copia um trecho. Se
+nao colar (o Terminal do macOS nao deixa a TUI copiar pelo SSH), o botao
+**Selecionar** (ou `ctrl+t`) mostra os valores em texto puro: selecione com o
+mouse e copie com `cmd+c` (`ctrl+shift+c` no Linux). O banco so escuta no loopback da VPS:
 abra o tunel com o seu usuario da VPS (o usuario `cais` nao abre tunel) e
 conecte em `127.0.0.1`. Nao existe pelo MCP: a senha nao passa pela IA.
 

@@ -339,6 +339,7 @@ func (e *cli) hostAccess(args []string) error {
 	sub, args := subcommand(args)
 	fs, _ := e.newFlags("host access")
 	admin := fs.String("admin", "", "o admin (usuario proprio com sudo): add cria se faltar, remove tira")
+	keepTUI := fs.Bool("keep-tui", false, "no remove: tira so o admin da chave, que continua na TUI")
 	if err := e.parse(fs, args); err != nil {
 		return err
 	}
@@ -346,7 +347,7 @@ func (e *cli) hostAccess(args []string) error {
 	if sys.Geteuid() != 0 {
 		return errors.New("rode com sudo (sudo cais host access ...)")
 	}
-	usage := &usageError{errors.New("uso: cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]")}
+	usage := &usageError{errors.New("uso: cais host access [add [-admin NOME] arquivo.pub|- | remove [-keep-tui] SHA256:...|-admin NOME]")}
 	switch sub {
 	case "", "list":
 	case "add":
@@ -381,6 +382,10 @@ func (e *cli) hostAccess(args []string) error {
 		var detail string
 		var err error
 		switch {
+		case *keepTUI && *admin == "" && len(pos) == 1:
+			detail, err = host.RevokeAdmin(ctx, sys, pos[0])
+		case *keepTUI:
+			return usage
 		case *admin != "" && len(pos) == 0:
 			detail, err = host.RemoveAdmin(ctx, sys, *admin)
 		case *admin == "" && len(pos) == 1:

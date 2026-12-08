@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -279,5 +281,82 @@ func TestScrollNormalAlcancaInicioComLinhasLongas(t *testing.T) {
 	}
 	if m.logsOffset != 0 || !strings.Contains(screen(m), "FIM DO LOG") {
 		t.Fatal("rolagem normal nao voltou ao fim")
+	}
+}
+
+// a credencial do banco: clicar copia o valor, arrastar copia o trecho (sem
+// a quebra da tela), e o ctrl+t mostra tudo com o mouse solto, pro terminal
+// que nao deixa a TUI copiar (o do macOS pelo SSH)
+func TestSelecionarCredenciais(t *testing.T) {
+	c, _, _ := testCore(t, okChecker)
+	setupDone(t, c, "proxy", "postgres")
+	ctx := context.Background()
+	c.CreateDatabase(ctx, core.DatabaseRequest{Engine: "postgres", Name: "loja"})
+	creds, err := c.DatabaseCredentials(ctx, "postgres", "loja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := open(t, c)
+	m.Update(tea.WindowSizeMsg{Width: 90, Height: 60}) // estreito: a URL quebra
+	click(t, m, "tab:Infra")
+	click(t, m, "stack:postgres")
+	waitFor(t, m, "Ja criados")
+	click(t, m, "db-cred:loja")
+	waitFor(t, m, "Clique no valor copia")
+	zone := func(field, line int) (int, int) {
+		t.Helper()
+		m.View()
+		time.Sleep(15 * time.Millisecond)
+		z := m.zones.Get(credZone(field, line))
+		if z.IsZero() {
+			t.Fatalf("valor %d linha %d fora da tela:\n%s", field, line, screen(m))
+		}
+		return z.StartX, z.StartY
+	}
+	const pass, url = 4, 5
+
+	// clique: a senha inteira
+	x, y := zone(pass, 0)
+	m.Update(tea.MouseClickMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
+	if got := clipboardText(cmd); got != creds.Password {
+		t.Errorf("clique copiou %q", got)
+	}
+	waitFor(t, m, "Copiado: Senha.")
+
+	// arrastar, com o soltar sem botao dos terminais antigos: o trecho
+	if _, y2 := zone(pass, 0); y2 != y {
+		t.Error("os valores pularam ao copiar")
+	}
+	m.Update(tea.MouseClickMsg{X: x + 5, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 2, Y: y, Button: tea.MouseLeft})
+	_, cmd = m.Update(tea.MouseReleaseMsg{X: x + 2, Y: y, Button: tea.MouseNone})
+	if got := clipboardText(cmd); got != creds.Password[2:6] {
+		t.Errorf("arrastar copiou %q", got)
+	}
+
+	// a URL em duas linhas sai numa so
+	if len(creds.URL) <= m.db.credW {
+		t.Fatalf("a URL nao quebrou (%d colunas)", m.db.credW)
+	}
+	x, y = zone(url, 0)
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	_, cmd = m.Update(tea.MouseReleaseMsg{X: x + m.db.credW, Y: y + 5, Button: tea.MouseLeft})
+	if got := clipboardText(cmd); got != creds.URL {
+		t.Errorf("URL copiada %q", got)
+	}
+
+	// Selecionar (ou ctrl+t): texto puro, mouse solto; esc volta
+	m.Update(m.db.press("db-cred-select")())
+	if s := screen(m); m.View().MouseMode != tea.MouseModeNone || !strings.Contains(s, "\n"+creds.Password) || !strings.Contains(s, "Senha (loja):") {
+		t.Fatalf("tela pra selecionar:\n%s", s)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.linksOpen || m.db.creds == nil {
+		t.Error("o esc nao voltou pra credencial")
+	}
+	m.db.hideCreds()
+	if len(m.copyables()) != 0 {
+		t.Error("a senha escondida continua no ctrl+t")
 	}
 }

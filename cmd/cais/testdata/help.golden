@@ -28,7 +28,7 @@ Seguranca da VPS (na propria VPS, com sudo; nao usa o daemon):
   cais host tailscale                poe a VPS na tailnet (instala o Tailscale se faltar)
   cais host ssh-close                fecha o SSH pra internet: so entra pela tailnet (volta
                                      sozinho sem o confirm em 5 min)
-  cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
+  cais host access [add [-admin NOME] arquivo.pub|- | remove [-keep-tui] SHA256:...|-admin NOME]
                                      quem entra pelo SSH; da acesso a uma chave (so a TUI ou
                                      admin) e tira
   cais host reboot [HH:MM | cancel | auto HH:MM|off]
@@ -161,7 +161,7 @@ Seguranca da VPS (na propria VPS, com sudo; nao usa o daemon):
   cais host tailscale                poe a VPS na tailnet (instala o Tailscale se faltar)
   cais host ssh-close                fecha o SSH pra internet: so entra pela tailnet (volta
                                      sozinho sem o confirm em 5 min)
-  cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
+  cais host access [add [-admin NOME] arquivo.pub|- | remove [-keep-tui] SHA256:...|-admin NOME]
                                      quem entra pelo SSH; da acesso a uma chave (so a TUI ou
                                      admin) e tira
   cais host reboot [HH:MM | cancel | auto HH:MM|off]
@@ -450,7 +450,7 @@ Seguranca da VPS (na propria VPS, com sudo; nao usa o daemon):
   cais host tailscale                poe a VPS na tailnet (instala o Tailscale se faltar)
   cais host ssh-close                fecha o SSH pra internet: so entra pela tailnet (volta
                                      sozinho sem o confirm em 5 min)
-  cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
+  cais host access [add [-admin NOME] arquivo.pub|- | remove [-keep-tui] SHA256:...|-admin NOME]
                                      quem entra pelo SSH; da acesso a uma chave (so a TUI ou
                                      admin) e tira
   cais host reboot [HH:MM | cancel | auto HH:MM|off]
@@ -565,7 +565,7 @@ Seguranca > Fechar o SSH publico.
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
 ===== cais host access -h
-Uso: cais host access [add [-admin NOME] arquivo.pub|- | remove SHA256:...|-admin NOME]
+Uso: cais host access [add [-admin NOME] arquivo.pub|- | remove [-keep-tui] SHA256:...|-admin NOME]
 
 Quem entra pelo SSH; da acesso a uma chave (so a TUI ou
 admin) e tira.
@@ -580,6 +580,8 @@ O SSH so entra por chave: cada pessoa com a propria, e tire quando ela sair.
                                         (criado se faltar; pede a senha do sudo)
   cais host access remove SHA256:...    tira a chave de todo lugar (admins, TUI
                                         e root)
+  cais host access remove -keep-tui SHA256:...
+                                        tira so o admin: a chave fica na TUI
   cais host access remove -admin maria  tira o admin: sai do sudo, a conta
                                         expira e as chaves so dele saem
 A chave e a PUBLICA (o .pub); "-" le da entrada (echo 'ssh-ed25519 ...' |

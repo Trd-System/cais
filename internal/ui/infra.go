@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -463,6 +464,10 @@ func (m *model) infraKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.logsOffset = 0
 		return nil
 	}
+	if k == "/" && m.infraSection == infraGeneral && m.db.open() && len(m.db.list) > 0 && !m.db.typing() && !m.svc.typing() && !m.nginxTyping() {
+		m.infraForm, m.infraFollow = true, true
+		return m.setInfraPos(len(m.serviceActions(m.selectedStack())) + slices.Index(m.subIDs(), "db-search"))
+	}
 	if m.infraForm {
 		// o teclado anda pelos campos: o desenho vai atras do foco
 		m.infraFollow = true
@@ -510,6 +515,12 @@ func (m *model) infraFormKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch k {
 	case "esc":
+		if m.db.typing() && m.db.focusID() == "db-search" && m.db.search.Value() != "" {
+			before := m.db.search.Value()
+			m.db.search.SetValue("")
+			m.db.searched(before)
+			return nil
+		}
 		if m.infraInSub && m.db.open() && m.db.delName != "" {
 			m.db.delName = ""
 			return m.db.setFocus(0)
