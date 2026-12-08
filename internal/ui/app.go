@@ -262,6 +262,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.apps.wheel(msg.Button == tea.MouseWheelUp)
 			return m, nil
 		}
+		if m.tab == tabSetup && !m.disconnected && m.setup.sec == secBackups && m.bk.volsOpen {
+			d := 1
+			if msg.Button == tea.MouseWheelUp {
+				d = -1
+			}
+			return m, m.bk.setFocus(m.state.Backup, max(0, min(m.bk.focus+d, len(m.bk.vols))))
+		}
 		if m.tab == tabSetup && !m.disconnected && m.setup.sec != secBackups {
 			// o desenho limita ao fim; tira o foco do teclado pra roda mandar
 			if msg.Button == tea.MouseWheelUp {

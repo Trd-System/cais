@@ -550,6 +550,18 @@ func (c *Client) BackupFiles(ctx context.Context) ([]backup.File, error) {
 	return result[[]backup.File](c, ctx, MethodBackupFiles, nil)
 }
 
+func (c *Client) BackupVolumes(ctx context.Context) ([]core.BackupVolume, error) {
+	return result[[]core.BackupVolume](c, ctx, MethodBackupVolumes, nil)
+}
+
+func (c *Client) SetBackupVolume(ctx context.Context, name string, on bool) error {
+	return c.call(ctx, MethodBackupVolumeSet, backupVolumeParams{Name: name, On: on}, nil)
+}
+
+func (c *Client) RecoverBackup(ctx context.Context, req core.RecoverRequest) (core.RecoverResult, error) {
+	return result[core.RecoverResult](c, ctx, MethodBackupRecover, req)
+}
+
 func (c *Client) RestoreBackup(ctx context.Context, req core.RestoreRequest) (core.RestoreResult, error) {
 	return result[core.RestoreResult](c, ctx, MethodBackupRestore, req)
 }

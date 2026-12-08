@@ -288,6 +288,15 @@ func (f *Recorder) RunBackup(context.Context) (core.BackupRun, error) {
 func (f *Recorder) BackupFiles(context.Context) ([]backup.File, error) {
 	return ret[[]backup.File](f, "BackupFiles")
 }
+func (f *Recorder) BackupVolumes(context.Context) ([]core.BackupVolume, error) {
+	return ret[[]core.BackupVolume](f, "BackupVolumes")
+}
+func (f *Recorder) SetBackupVolume(_ context.Context, name string, on bool) error {
+	return only(f, "SetBackupVolume", name, on)
+}
+func (f *Recorder) RecoverBackup(_ context.Context, req core.RecoverRequest) (core.RecoverResult, error) {
+	return ret[core.RecoverResult](f, "RecoverBackup", req)
+}
 func (f *Recorder) RestoreBackup(_ context.Context, req core.RestoreRequest) (core.RestoreResult, error) {
 	return ret[core.RestoreResult](f, "RestoreBackup", req)
 }

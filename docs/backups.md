@@ -1,9 +1,8 @@
 # Backups e disco
 
-Backup diario criptografado pro Google Drive ou pro OneDrive (conta pessoal), restore, e o que o cais faz pra o disco nao encher.
+Backup diario criptografado pro Google Drive ou pro OneDrive (conta pessoal), restore, recuperacao da VPS inteira, e o que o cais faz pra o disco nao encher.
 
-Todo dia no horario configurado (e no "Fazer backup agora"), o cais faz um
-arquivo so com:
+Todo dia no horario configurado (e no "Fazer backup agora"), o cais guarda:
 
 - o dump de cada database criado pelo cais (`pg_dump` / `mysqldump` rodando
   dentro do container do banco, com os donos das tabelas);
@@ -11,12 +10,11 @@ arquivo so com:
   dos bancos), sem o codigo dos apps (volta no deploy) e sem os
   proprios backups.
 
-**Fora do backup, por enquanto:** os arquivos do Garage (buckets S3) e os
-volumes nomeados dos apps. Perder a VPS (ou o disco) perde esses dados. O
-painel e o `cais backup status` dizem isso, o card do Garage e o `cais bucket`
-lembram, e o deploy avisa (sem bloquear) quando o compose do app declara
-volumes. Dado que nao pode se perder vai no banco da infra, ou precisa de um
-backup proprio do app.
+- os volumes nomeados dos apps, os buckets do Garage e os certificados do
+  proxy, so o que mudou desde o ultimo backup ([Volumes](#volumes)).
+
+Os dumps e o estado vao num arquivo por dia; o conteudo dos volumes, em
+pacotes na mesma pasta.
 
 O arquivo (`cais-<hostname>-<data>.tar.gz.age`) e criptografado com
 [age](https://age-encryption.org) pra uma chave publica e sobe pra uma pasta
@@ -25,7 +23,39 @@ trocar o hostname depois nao separa os backups). A chave privada aparece uma vez
 quando e gerada e **nao fica na VPS**: quem invade a VPS nao abre os backups
 que ja estao na nuvem. Guarde num gerenciador de senhas; sem ela nenhum
 backup abre. Os mais velhos que a retencao (padrao 30 dias) saem da nuvem; o
-mais novo fica sempre. Um database que falha no dump nao impede os outros.
+mais novo fica sempre. Um database ou volume que falha nao impede os outros.
+
+## Volumes
+
+Cada arquivo sobe uma vez: o backup do dia leva a lista dos arquivos de cada
+volume, e o conteudo fica em pacotes `dados-<data>-<id>.tar.gz.age`, tambem
+criptografados, que varios backups usam. Por isso **nao apague pacotes na
+mao**: o cais apaga os que nenhum backup usa mais. O primeiro backup sobe
+tudo; trocar a chave do backup tambem (os pacotes antigos so abrem com a
+chave antiga).
+
+Pra copia sair inteira (um SQLite no meio de uma gravacao nao serve), os
+containers que usam os volumes sao pausados (`docker pause`), um app por vez.
+O que esta parado ha mais de 10 minutos e copiado antes, com o app no ar, e o
+envio acontece fora da pausa: ela dura o tempo de copiar o que o app acabou de
+gravar. O limite e 10 minutos; se passar, o app volta, o erro aparece e vai a
+copia do backup anterior. Se o daemon cair no meio, o app volta quando ele
+subir. O proxy nao pausa.
+
+`cais backup volumes` (ou o botao **Volumes** na sub-aba Backups) mostra o
+tamanho de cada um. Todos entram; tire os que o app refaz sozinho:
+
+```sh
+cais backup volumes
+cais backup volumes off clima_cache
+cais backup volumes off garage        # os buckets, todos juntos
+```
+
+Ficam de fora: volumes em memoria (tmpfs), sockets e fifos, atributos
+estendidos (xattr, ACL) e pastas da VPS montadas no app (bind). Hard links
+voltam como arquivos separados. Os dados do Postgres e do MySQL da infra vao
+como dump; um banco proprio do app, num volume, vai como os arquivos dele com
+o container pausado (volta como depois de uma queda de energia).
 
 ## Destino: Google Drive ou OneDrive
 
@@ -74,13 +104,51 @@ O que o cais acessa e onde ficam os dados: [privacidade](privacidade.md).
 cais backup files                                    # backups no destino
 cais backup restore <arquivo> -key chave.txt         # lista o que tem
 cais backup restore <arquivo> -key chave.txt postgres/loja mysql/blog
+cais backup restore <arquivo> -key chave.txt volumes/loja
+cais backup restore <arquivo> -key chave.txt volumes/garage   # todos os buckets
 ```
 
 O restore apaga o conteudo atual do database (as conexoes abertas caem),
 recria com o mesmo usuario e senha e poe o dump. A chave so passa pela
-memoria do daemon. Numa VPS nova, baixe o arquivo do Drive (ou OneDrive) e extraia sem o
-daemon: `cais backup open <arquivo> -key chave.txt -to /root/restore`
-(dumps em `postgres/` e `mysql/`, estado em `state/etc` e `state/data`).
+memoria do daemon.
+
+Os volumes de um app voltam todos juntos. Sao montados ao lado dos atuais,
+conferidos pelo SHA-256, e o app para so na troca; se algo falha antes, os
+dados de agora ficam como estavam. Precisa de espaco pros dois. `volumes/garage`
+volta o Garage inteiro, com as chaves daquele dia: bucket criado depois some.
+
+Pra olhar um backup fora da VPS, baixe o arquivo e extraia sem o daemon:
+`cais backup open <arquivo> -key chave.txt -to /root/restore` (dumps em
+`postgres/` e `mysql/`, estado em `state/etc` e `state/data`). Com os pacotes
+`dados-*` na mesma pasta do arquivo, os volumes saem em
+`volumes/<app>/<volume>`; sem eles, o comando diz quais baixar.
+
+## Recuperar a VPS inteira
+
+A VPS se perdeu. Numa nova, com o cais instalado e mais nada:
+
+```sh
+cais backup provider onedrive                  # so se os backups estao no OneDrive
+cais backup login                              # a mesma conta
+cais backup recover                            # lista os backups da conta
+cais backup recover <backup> -key chave.txt
+```
+
+Na ordem: o estado do cais (config, apps, variaveis, senhas), os certificados
+e os buckets, a infra, os bancos, os volumes e o deploy de cada app no commit
+que estava no ar. Um app so sobe depois de os dados dele voltarem. Se parar no
+meio (rede, um erro), rodar de novo com o mesmo backup continua de onde parou;
+ate terminar, o backup automatico espera. Deploy que falha nao segura os
+outros: o app e os dados ja estao la, e so fazer o deploy de novo.
+
+Ela recusa uma VPS que ja tem apps, bancos ou infra. Fica por sua conta o que
+nao e do cais: o DNS dos dominios, a seguranca da VPS (`cais host harden`,
+Tailscale, chaves SSH) e o nginx da VPS, se ele ficava na frente. Se a antiga
+ainda esta no ar, pare os apps dela antes: filas e robos rodariam em dobro.
+
+A VPS nova faz os backups na pasta dela (o hostname novo) e o primeiro sobe
+tudo de novo. Os da antiga ficam na conta ate voce apagar, e o
+`cais backup restore` ainda abre qualquer um deles pelo nome.
 
 ## Disco
 

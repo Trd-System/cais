@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/trdSystemDev/cais/internal/backup/onedrivetest"
 	"github.com/trdSystemDev/cais/internal/config"
 	"github.com/trdSystemDev/cais/internal/core"
+	"github.com/trdSystemDev/cais/internal/core/coretest"
 	"github.com/trdSystemDev/cais/internal/docker"
 )
 
@@ -28,7 +30,7 @@ func TestBackupConfiguradoPelaTUI(t *testing.T) {
 	data := filepath.Join(root, "data")
 	c := core.New(core.Deps{TraefikMetrics: noTraffic,
 		CheckDocker: okChecker, ConfigPath: filepath.Join(root, "etc", "config.yaml"),
-		DataDir: data, SecretsDir: filepath.Join(data, "secrets"), BackupsDir: filepath.Join(data, "backups"),
+		Volumes: noVolumes{}, DataDir: data, SecretsDir: filepath.Join(data, "secrets"), BackupsDir: filepath.Join(data, "backups"),
 		AppsDir: filepath.Join(data, "apps"), StackDir: func(n string) string { return filepath.Join(data, "stacks", n) },
 		GoogleEndpoint: s.Endpoint(), DriveAPI: s.API(), DriveUpload: s.Upload(),
 		Hostname:  func() (string, error) { return "vps-teste", nil },
@@ -121,7 +123,7 @@ func TestBackupNoOneDrivePelaTUI(t *testing.T) {
 	data := filepath.Join(root, "data")
 	c := core.New(core.Deps{TraefikMetrics: noTraffic,
 		CheckDocker: okChecker, ConfigPath: filepath.Join(root, "etc", "config.yaml"),
-		DataDir: data, SecretsDir: filepath.Join(data, "secrets"), BackupsDir: filepath.Join(data, "backups"),
+		Volumes: noVolumes{}, DataDir: data, SecretsDir: filepath.Join(data, "secrets"), BackupsDir: filepath.Join(data, "backups"),
 		AppsDir: filepath.Join(data, "apps"), StackDir: func(n string) string { return filepath.Join(data, "stacks", n) },
 		MicrosoftEndpoint: o.Endpoint(), GraphAPI: o.API(),
 		ComposePS: func(context.Context, string) ([]docker.Container, error) { return nil, nil },
@@ -194,4 +196,47 @@ func TestBackupNoOneDrivePelaTUI(t *testing.T) {
 	}
 	click(t, m, "bk-provider")
 	waitFor(t, m, "pessoa@outlook.com")
+}
+
+// noVolumes e um docker sem volume nenhum.
+type noVolumes struct{ core.VolumeDocker }
+
+func (noVolumes) Volumes(context.Context) ([]docker.Volume, error) { return nil, nil }
+
+// Volumes abre a lista com o tamanho de cada um; enter poe e tira do backup,
+// e a lista rola em terminal baixo
+func TestVolumesDoBackupPelaTUI(t *testing.T) {
+	f := coretest.NewRecorder()
+	var vols []core.BackupVolume
+	for i := range 40 {
+		vols = append(vols, core.BackupVolume{Set: "app", Name: fmt.Sprintf("app%02d_dados", i), Files: 3, Size: 2 << 20, On: true})
+	}
+	f.SetOut("BackupVolumes", vols)
+	m := open(t, f)
+	click(t, m, "tab:Setup")
+	click(t, m, "setup-sec:Backups")
+	click(t, m, "bk-vols")
+	waitFor(t, m, "app00_dados")
+	if strings.Contains(screen(m), "app39_dados") {
+		t.Fatal("a lista nao cabe e apareceu inteira")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp}) // do Voltar pro ultimo
+	waitFor(t, m, "app39_dados")
+	vols[39].On = false
+	f.SetOut("BackupVolumes", vols)
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("enter no volume nao fez nada")
+	}
+	m.Update(cmd())
+	waitFor(t, m, "✗ app39_dados")
+	calls := f.Take()
+	if !slices.ContainsFunc(calls, func(c coretest.Call) bool { return c.Method == "SetBackupVolume" }) {
+		t.Errorf("chamadas %v", calls)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	waitFor(t, m, "Backup agora")
+	if m.bk.focusID(m.state.Backup) != "bk-vols" {
+		t.Errorf("foco em %s", m.bk.focusID(m.state.Backup))
+	}
 }

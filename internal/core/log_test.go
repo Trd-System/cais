@@ -110,12 +110,12 @@ func TestLogDoBackupERestore(t *testing.T) {
 	if linha(buf.String(), "restore comecou") != "" {
 		t.Fatal("listar o backup foi registrado como restore")
 	}
-	if _, err := c.RestoreBackup(ctx, RestoreRequest{File: run.File, Identity: priv, Databases: []string{"postgres/loja"}}); err != nil {
+	if _, err := c.RestoreBackup(ctx, RestoreRequest{File: run.File, Identity: priv, Items: []string{"postgres/loja"}}); err != nil {
 		t.Fatal(err)
 	}
 	log = buf.String()
-	temCampos(t, linha(log, "restore comecou: os databases pedidos serao substituidos"), "level=WARN", "acao=restore",
-		"arquivo="+run.File, "databases=postgres/loja")
+	temCampos(t, linha(log, "restore comecou: os itens pedidos serao substituidos"), "level=WARN", "acao=restore",
+		"arquivo="+run.File, "itens=postgres/loja")
 	temCampos(t, linha(log, "restore terminou"), "restaurados=postgres/loja")
 
 	for _, segredo := range []string{priv, "senhaLoja123456789", "senhaBlog123456789"} {

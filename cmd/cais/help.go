@@ -430,8 +430,7 @@ o endereco sem eco: https://chave:segredo@host:porta/bucket, com
 desta VPS: o nome dele e a porta interna (http://meu-minio-1:9000/fotos).
 Se a copia falha, o bucket novo e apagado.
 
-Os arquivos dos buckets nao entram no backup do cais (so os databases e o
-estado do cais entram).
+Os arquivos dos buckets entram no backup do cais (cais backup volumes).
 
 Flags:
   -import   copia os arquivos de um bucket de outro S3 (pede o endereco)
@@ -467,11 +466,10 @@ Exemplos:
   cais nginx list
   cais nginx publish loja.exemplo.com.br`},
 	}},
-	{title: "Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):", group: "backup", cmds: []command{
+	{title: "Backup (bancos, buckets, volumes e estado, criptografado, pro Google Drive ou OneDrive):", group: "backup", cmds: []command{
 		{name: "backup status", usage: "backup status", short: "configuracao, proximo e ultimo backup", long: `
-Mostra a configuracao, o proximo e o ultimo backup, e o que fica de fora:
-os arquivos do Garage (buckets S3) e os volumes dos apps nao entram no
-backup do cais.`},
+Mostra a configuracao, o proximo e o ultimo backup, e os volumes que ficam
+de fora.`},
 		{name: "backup provider", usage: "backup provider google|onedrive", short: "escolhe o destino: Google Drive ou OneDrive pessoal", long: `
 O login de cada destino fica guardado: voltar pro outro nao pede login de
 novo. Nao ha nada pra criar no Google Cloud nem no Azure: o cais ja vem com
@@ -496,21 +494,57 @@ destino (o mais novo fica sempre). "off" deixa so o backup manual.
 Exemplo:
   cais backup schedule 03:00 -days 30`},
 		{name: "backup now", usage: "backup now", short: "faz um backup agora"},
+		{name: "backup volumes", usage: "backup volumes [on|off <volume>]", short: "volumes dos apps e buckets: tamanho e o que entra no backup", long: `
+Todos entram; "off" tira um (cache, dado que o app baixa de novo). Os buckets
+do Garage entram ou saem juntos, com o nome garage.
+
+So os arquivos que mudaram sobem a cada backup. O app fica pausado enquanto
+o que ele gravou nos ultimos minutos e copiado (segundos, normalmente); o
+resto e copiado com ele no ar.
+
+Exemplos:
+  cais backup volumes
+  cais backup volumes off clima_cache`},
 		{name: "backup files", usage: "backup files", short: "lista os backups no destino"},
-		{name: "backup restore", usage: "backup restore <backup> -key <arquivo> [engine/database ...] [-yes]", short: "devolve databases ao estado do backup", long: `
-Sem databases, so lista o que o backup tem. Com databases, apaga o
-conteudo atual de cada um (as conexoes abertas caem), recria com o mesmo
-usuario e senha e poe o dump do backup. O database tem que existir no cais.
-A chave privada so passa pela memoria do daemon.
+		{name: "backup restore", usage: "backup restore <backup> -key <arquivo> [item ...] [-yes]", short: "devolve bancos e volumes ao estado do backup", long: `
+Sem itens, so lista o que o backup tem. Cada item e substituido pelo do
+backup:
+  postgres/<db>, mysql/<db>   o database e apagado (as conexoes caem) e
+                              recriado com o mesmo usuario e senha
+  volumes/<app>               todos os volumes do app; ele para so na troca
+  volumes/garage              todos os buckets, com as chaves de entao
+O database ou o app tem que existir no cais. A chave privada so passa pela
+memoria do daemon.
 
 Exemplos:
   cais backup files
   cais backup restore cais-vps-2026-11-13_0300.tar.gz.age -key chave.txt
-  cais backup restore cais-vps-2026-11-13_0300.tar.gz.age -key chave.txt postgres/loja`},
+  cais backup restore cais-vps-2026-11-13_0300.tar.gz.age -key chave.txt postgres/loja volumes/loja`},
+		{name: "backup recover", usage: "backup recover [<backup> [<pasta>]] -key <arquivo> [-yes]", short: "monta numa VPS nova tudo o que o backup tem", long: `
+Pra quando a VPS se perdeu. Numa VPS nova, com o cais instalado e mais nada:
+
+  cais backup provider onedrive      # so se os backups estao no OneDrive
+  cais backup login                  # a mesma conta dos backups
+  cais backup recover                # lista os backups da conta
+  cais backup recover <backup> -key chave.txt
+
+Devolve o estado do cais (apps, variaveis, senhas), os buckets e os
+certificados, sobe a infra, devolve os bancos e os volumes e faz o deploy de
+cada app no commit que estava no ar. Um app so sobe depois de os dados dele
+voltarem. Interrompido ou com erro, rodar de novo continua de onde parou.
+
+Recusa uma VPS que ja tem apps, bancos ou infra. Ficam por sua conta o DNS
+dos dominios e a seguranca da VPS (cais host harden).
+
+Flags:
+  -key arquivo   a chave privada do backup (sem ela, pede sem eco)
+  -yes           nao pede confirmacao`},
 		{name: "backup open", usage: "backup open <arquivo> -key <arquivo> -to <pasta>", short: "extrai um backup baixado (sem o daemon, ate numa VPS nova)", long: `
 Abre um backup baixado do Drive (ou OneDrive) numa pasta: os dumps (postgres/, mysql/) e
 o estado do cais (state/etc = /etc/cais, state/data = /var/lib/cais, com os
-secrets). Serve pra olhar um dump ou montar uma VPS nova.`},
+secrets). Os volumes saem em volumes/<app>/<volume> se os pacotes deles
+(dados-*.tar.gz.age, na mesma pasta da nuvem) estiverem junto do backup; sem
+eles, diz quais baixar. Pra montar uma VPS nova, use cais backup recover.`},
 	}},
 	{title: "Apps (repositorio no GitHub com o compose de producao pronto):", group: "app", cmds: []command{
 		{name: "apps", usage: "apps", short: "lista os apps e o estado dos containers"},

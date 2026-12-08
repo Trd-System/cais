@@ -27,6 +27,9 @@ func ProviderName(p string) string {
 	return "Google Drive"
 }
 
+// FolderPrefix e o comeco do nome da pasta de backups de uma VPS.
+const FolderPrefix = "cais-backups-"
+
 // Store e onde os backups ficam: uma pasta do cais numa nuvem da pessoa
 // (Google Drive ou OneDrive), em que ele so ve o que criou.
 type Store interface {
@@ -35,6 +38,9 @@ type Store interface {
 	// Folder devolve a pasta id se ela ainda existe; senao acha ou cria a
 	// pasta name.
 	Folder(ctx context.Context, id, name string) (string, error)
+	// Folders sao as pastas de backup da conta (FolderPrefix), as de outras
+	// VPS inclusive: e de onde uma VPS nova se recupera.
+	Folders(ctx context.Context) ([]File, error)
 	// Put envia size bytes de r como name na pasta.
 	Put(ctx context.Context, folder, name string, r io.Reader, size int64) (File, error)
 	// List devolve os arquivos da pasta, do mais velho pro mais novo.

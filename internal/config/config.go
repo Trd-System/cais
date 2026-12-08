@@ -178,6 +178,9 @@ type Backup struct {
 	// Recipient e a chave publica age (age1...) que criptografa os
 	// backups. A privada fica fora da VPS: sem ela nenhum backup abre.
 	Recipient string `yaml:"recipient,omitempty" json:"recipient,omitempty"`
+	// SkipVolumes sao os volumes dos apps fora do backup (o nome no docker,
+	// ex: clima_cache); "garage" tira os buckets. O resto entra.
+	SkipVolumes []string `yaml:"skip_volumes,omitempty" json:"skip_volumes,omitempty"`
 }
 
 // Notify e pra quem vao os e-mails de falha (deploy automatico e backup),

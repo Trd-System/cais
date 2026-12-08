@@ -167,7 +167,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		m := parentRe.FindStringSubmatch(r.URL.Query().Get("q"))
 		var list []*file
 		for _, f := range s.files {
-			if m != nil && f.Parent == m[1] && !f.Trashed {
+			if !f.Trashed && (m != nil && f.Parent == m[1] || m == nil && f.Mime != "") {
 				list = append(list, f)
 			}
 		}

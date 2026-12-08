@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -66,6 +67,8 @@ type BackupStatus struct {
 	RetentionDays int    `json:"retention_days"`
 	// Next e o proximo backup automatico (zero: desligado ou incompleto).
 	Next time.Time `json:"next,omitzero"`
+	// SkipVolumes sao os volumes que a pessoa deixou de fora.
+	SkipVolumes []string `json:"skip_volumes,omitempty"`
 	// Retry diz que o Next e a nova tentativa de um backup que nao chegou
 	// na nuvem (e nao o horario do dia).
 	Retry   bool       `json:"retry,omitempty"`
@@ -98,7 +101,13 @@ type BackupRun struct {
 	Size      int64  `json:"size,omitempty"`
 	Databases int    `json:"databases"`
 	Files     int    `json:"files"`
-	// Errors sao os databases que nao entraram (o resto entrou).
+	// Volumes sao os apps (e o Garage) com os volumes no backup, com
+	// VolumeFiles arquivos e VolumeSize bytes; Sent e o que subiu de novo.
+	Volumes     int   `json:"volumes,omitempty"`
+	VolumeFiles int   `json:"volume_files,omitempty"`
+	VolumeSize  int64 `json:"volume_size,omitempty"`
+	Sent        int64 `json:"sent,omitempty"`
+	// Errors sao os databases e volumes que nao entraram (o resto entrou).
 	Errors []string `json:"errors,omitempty"`
 	// Error e o que impediu o backup de chegar na nuvem.
 	Error string `json:"error,omitempty"`
@@ -108,7 +117,7 @@ type BackupRun struct {
 	Removed int `json:"removed,omitempty"`
 }
 
-// OK diz se o backup chegou na nuvem com todos os databases.
+// OK diz se o backup chegou na nuvem inteiro.
 func (r BackupRun) OK() bool { return r.Error == "" && len(r.Errors) == 0 }
 
 // backupDisk e o que o cais guarda do backup fora da config: a pasta em
@@ -134,19 +143,16 @@ func (d *backupDisk) at(p string) (folder, email *string) {
 	return &d.Folder, &d.Email
 }
 
-// BackupGap e o que o backup nao cobre, de proposito por enquanto: aparece
-// no painel do backup, no CLI, no card do Garage e nos buckets, pra ninguem
-// achar que esta coberto.
-const BackupGap = "Fora do backup: os arquivos do Garage (buckets S3) e os volumes dos apps. Perder a VPS (ou o disco) perde esses dados."
-
 // uploadRetryDelay e a espera entre tentativas de envio pra nuvem.
 var uploadRetryDelay = 5 * time.Second
 
 type backupRuntime struct {
-	mu       sync.Mutex // um backup ou restore por vez
-	diskMu   sync.Mutex // state.json
-	loginMu  sync.Mutex
-	cancelLn context.CancelFunc
+	mu      sync.Mutex // um backup ou restore por vez
+	diskMu  sync.Mutex // state.json
+	loginMu sync.Mutex
+	// recovering: a VPS esta sendo recuperada (o deploy automatico espera)
+	recovering atomic.Bool
+	cancelLn   context.CancelFunc
 }
 
 func (c *Core) backupStatePath() string { return filepath.Join(c.deps.BackupsDir, "state.json") }
@@ -272,6 +278,7 @@ func (c *Core) readBackup() BackupStatus {
 	b := cfg.Backup
 	st.Provider = providerOf(cfg)
 	st.Recipient, st.Time, st.RetentionDays = b.Recipient, b.Time, b.Retention()
+	st.SkipVolumes = b.SkipVolumes
 	disk := c.loadBackupDisk()
 	tokenSecret := loginSecret(st.Provider)
 	if _, err := c.secretStore().Get(tokenSecret); err == nil {
@@ -485,7 +492,11 @@ func (c *Core) SetBackupSchedule(ctx context.Context, at string, days int) error
 }
 
 func (c *Core) changeConfig(fn func(*config.Config)) error {
+	// sem config ainda (VPS nova, antes de recuperar), parte do padrao
 	cfg, err := config.Load(c.deps.ConfigPath)
+	if errors.Is(err, config.ErrNotFound) {
+		cfg, err = config.Default(), nil
+	}
 	if err != nil {
 		return err
 	}

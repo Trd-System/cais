@@ -23,6 +23,7 @@ import (
 // minuto; um backup que passou da hora (VPS ou daemon fora do ar) sai assim
 // que der. Para quando ctx acaba.
 func (c *Core) RunBackups(ctx context.Context, every time.Duration) {
+	c.thawLeft(ctx)
 	c.RefreshBackup(ctx)
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -32,7 +33,11 @@ func (c *Core) RunBackups(ctx context.Context, every time.Duration) {
 			return
 		case <-t.C:
 		}
+		c.thawLeft(ctx)
 		st := c.readBackup()
+		if c.recovering() {
+			continue // espera a recuperacao terminar
+		}
 		if st.Next.IsZero() || c.deps.Now().Before(st.Next) {
 			c.update(func(s *State) { s.Backup.Next, s.Backup.Retry = st.Next, st.Retry })
 			continue
@@ -50,8 +55,20 @@ func (c *Core) RunBackups(ctx context.Context, every time.Duration) {
 	}
 }
 
-// RunBackup faz um backup agora: dumps dos bancos e o estado do cais,
-// criptografados, pra nuvem (Google Drive ou OneDrive); depois apaga os que
+// thawLeft descongela o app que ficou pausado: o daemon caiu no meio da
+// copia, ou o docker nao respondeu na volta.
+func (c *Core) thawLeft(ctx context.Context) {
+	if _, err := os.Stat(c.pausedPath()); err != nil || !c.backup.mu.TryLock() {
+		return
+	}
+	defer c.backup.mu.Unlock()
+	if c.thaw(ctx) == nil {
+		c.deps.Logger.Warn("app que ficou pausado por um backup interrompido voltou", "acao", "backup")
+	}
+}
+
+// RunBackup faz um backup agora: os volumes que mudaram, dumps dos bancos e
+// o estado do cais, criptografados, pra nuvem (Google Drive ou OneDrive); depois apaga os que
 // passaram da retencao.
 func (c *Core) RunBackup(ctx context.Context) (BackupRun, error) {
 	return c.runBackup(ctx, false)
@@ -69,6 +86,9 @@ func (c *Core) runBackup(ctx context.Context, auto bool) (run BackupRun, err err
 	st := c.readBackup()
 	if !st.Ready() {
 		return BackupRun{}, errors.New("backup incompleto: falta " + missingBackup(st))
+	}
+	if c.recovering() {
+		return BackupRun{}, errors.New("a recuperacao desta VPS ficou pela metade: termine com cais backup recover antes de fazer backup")
 	}
 	start := c.deps.Now()
 	p, name := st.Provider, backup.ProviderName(st.Provider)
@@ -115,6 +135,17 @@ func (c *Core) runBackup(ctx context.Context, auto bool) (run BackupRun, err err
 		return run, err
 	}
 	run.Databases = len(dbs)
+
+	// volumes primeiro: os pacotes tem que estar na nuvem antes do backup
+	// que os cita. Falha neles nao impede o backup dos bancos.
+	folder, ferr := c.backupFolder(ctx, d, p)
+	var manifests []*backup.Manifest
+	var index *backup.Index
+	if ferr != nil {
+		run.Errors = append(run.Errors, "volumes: "+ferr.Error())
+	} else {
+		manifests, index, run.Errors = c.copyVolumes(ctx, cfg, p, d, folder, &run)
+	}
 	run.File = backup.FileName(c.vpsName(), start)
 	local := filepath.Join(c.deps.BackupsDir, run.File)
 	f, err := os.OpenFile(local+".part", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -127,13 +158,14 @@ func (c *Core) runBackup(ctx context.Context, auto bool) (run BackupRun, err err
 		DBs:       dbs,
 		Dump:      c.dumpDB,
 		Dirs:      c.stateDirs(),
+		Manifests: manifests,
 		Tmp:       tmp,
 		Now:       start,
 	}, f)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	run.Errors, run.Files = res.Errors, len(res.Files)
+	run.Errors, run.Files = append(run.Errors, res.Errors...), len(res.Files)
 	if err != nil {
 		os.Remove(local + ".part")
 		return run, err
@@ -146,11 +178,14 @@ func (c *Core) runBackup(ctx context.Context, auto bool) (run BackupRun, err err
 	}
 
 	c.backupStep("enviando pro " + name)
-	disk := c.loadBackupDisk()
-	saved, _ := disk.at(p)
-	folder, err := d.Folder(ctx, *saved, "cais-backups-"+c.vpsName())
-	if err == nil && folder != *saved {
-		err = c.changeBackupDisk(func(d *backupDisk) { f, _ := d.at(p); *f = folder })
+	if ferr != nil {
+		folder, err = c.backupFolder(ctx, d, p)
+	}
+	if err == nil && index != nil {
+		// antes do envio: um backup na nuvem que o indice nao conhece
+		// segura a limpeza dos pacotes
+		index.Backups[run.File] = backup.PacksOf(manifests)
+		err = index.Save()
 	}
 	if err == nil {
 		err = upload(ctx, d, folder, local, run.File)
@@ -160,22 +195,54 @@ func (c *Core) runBackup(ctx context.Context, auto bool) (run BackupRun, err err
 		return run, fmt.Errorf("enviando pro %s (o arquivo ficou em %s): %w", name, local, err)
 	}
 	os.Remove(local)
+	if err := c.saveManifests(manifests); err != nil {
+		return run, fmt.Errorf("o backup subiu, mas o registro dos volumes falhou: %w", err)
+	}
 
 	c.backupStep("apagando os backups velhos")
 	files, err := d.List(ctx, folder)
 	if err != nil {
 		return run, fmt.Errorf("o backup subiu, mas a lista pra retencao falhou: %w", err)
 	}
-	for _, old := range backup.Expired(files, cfg.Backup.Retention(), c.deps.Now()) {
+	remove := func(old backup.File) error {
 		if err := d.Delete(ctx, old.ID); err != nil {
-			return run, fmt.Errorf("o backup subiu, mas apagar %s falhou: %w", old.Name, err)
+			return fmt.Errorf("o backup subiu, mas apagar %s falhou: %w", old.Name, err)
+		}
+		files = slices.DeleteFunc(files, func(f backup.File) bool { return f.ID == old.ID })
+		return nil
+	}
+	for _, old := range backup.Expired(files, cfg.Backup.Retention(), c.deps.Now()) {
+		if err := remove(old); err != nil {
+			return run, err
 		}
 		run.Removed++
 	}
+	if index != nil {
+		for _, old := range index.Garbage(files, c.deps.Now()) {
+			if err := remove(old); err != nil {
+				return run, err
+			}
+			delete(index.Packs, old.Name)
+		}
+		if err := index.Save(); err != nil {
+			return run, err
+		}
+	}
 	if len(run.Errors) > 0 {
-		return run, fmt.Errorf("backup no %s, mas sem %d databases: %s", name, len(run.Errors), strings.Join(run.Errors, "; "))
+		return run, fmt.Errorf("backup no %s, mas sem %d itens: %s", name, len(run.Errors), strings.Join(run.Errors, "; "))
 	}
 	return run, nil
+}
+
+// backupFolder e a pasta desta VPS no destino, criada se preciso.
+func (c *Core) backupFolder(ctx context.Context, d backup.Store, p string) (string, error) {
+	disk := c.loadBackupDisk()
+	saved, _ := disk.at(p)
+	folder, err := d.Folder(ctx, *saved, backup.FolderPrefix+c.vpsName())
+	if err == nil && folder != *saved {
+		err = c.changeBackupDisk(func(d *backupDisk) { f, _ := d.at(p); *f = folder })
+	}
+	return folder, err
 }
 
 func missingBackup(st BackupStatus) string {
@@ -291,15 +358,5 @@ func (c *Core) BackupFiles(ctx context.Context) ([]backup.File, error) {
 	if *folder == "" {
 		return nil, nil
 	}
-	files, err := d.List(ctx, *folder)
-	if err != nil {
-		return nil, err
-	}
-	var out []backup.File
-	for i := len(files) - 1; i >= 0; i-- {
-		if backup.IsBackup(files[i].Name) {
-			out = append(out, files[i])
-		}
-	}
-	return out, nil
+	return listBackups(ctx, d, *folder)
 }

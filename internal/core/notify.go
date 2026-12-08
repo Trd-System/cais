@@ -115,7 +115,7 @@ func (c *Core) notifyAutoDeploy(app, commit string, err error) {
 // notifyBackup avisa que o backup automatico nao deu certo. Backup que nao
 // chegou na nuvem avisa so na primeira falha da sequencia: o cais tenta de
 // novo a cada hora e cada tentativa seria um e-mail. Backup sem algum
-// database nao repete no dia, entao avisa toda vez.
+// item nao repete no dia, entao avisa toda vez.
 func (c *Core) notifyBackup(prev *BackupRun, run BackupRun, err error) {
 	where := backup.ProviderName(cmpOr(run.Provider, c.backupProvider()))
 	msg := notify.Message{
@@ -135,7 +135,7 @@ func (c *Core) notifyBackup(prev *BackupRun, run BackupRun, err error) {
 		msg.Next = "O cais tenta de novo a cada hora. Voce so recebe outro aviso depois de um backup que der certo. Detalhes na aba Backup."
 	case len(run.Errors) > 0:
 		msg.Title = "Backup incompleto"
-		msg.Intro = "O backup automatico chegou no " + where + ", mas sem " + plural(len(run.Errors), "este database", "estes databases") + ":"
+		msg.Intro = "O backup automatico chegou no " + where + ", mas sem " + plural(len(run.Errors), "este item", "estes itens") + ":"
 		msg.Items = run.Errors
 		msg.Facts = append(msg.Facts, notify.Fact{Label: "No backup", Value: strconv.Itoa(run.Databases) + " databases"})
 		msg.Next = "Um backup incompleto nao e repetido no mesmo dia. Detalhes na aba Backup."

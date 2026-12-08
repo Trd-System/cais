@@ -47,6 +47,10 @@ type bkPanel struct {
 	// sem confirmar)
 	keyMade bool
 	info    *infoBox // ajuda aberta pelo [i] (modal)
+	// vols e a lista de volumes aberta (no lugar dos passos) e volsOpen diz
+	// se ela esta na tela
+	vols     []core.BackupVolume
+	volsOpen bool
 }
 
 type bkDoneMsg struct {
@@ -54,6 +58,7 @@ type bkDoneMsg struct {
 	err    error
 	priv   string
 	run    core.BackupRun
+	vols   []core.BackupVolume
 }
 
 func newBkPanel(api core.API, zones *zone.Manager, th theme) *bkPanel {
@@ -84,6 +89,13 @@ func (p *bkPanel) setTheme(th theme) {
 
 // ids na ordem do Tab, conforme o que esta na tela
 func (p *bkPanel) ids(st core.BackupStatus) []string {
+	if p.volsOpen {
+		ids := []string{"bk-vols-back"}
+		for _, v := range p.vols {
+			ids = append(ids, volID(v))
+		}
+		return ids
+	}
 	ids := []string{"bk-info", "bk-provider", "bk-info-login"}
 	switch {
 	case st.Login != nil:
@@ -99,8 +111,10 @@ func (p *bkPanel) ids(st core.BackupStatus) []string {
 	} else {
 		ids = append(ids, "bk-key")
 	}
-	return append(ids, "bk-info-schedule", "bk-time", "bk-days", "bk-schedule", "bk-info-run", "bk-run")
+	return append(ids, "bk-info-schedule", "bk-time", "bk-days", "bk-schedule", "bk-info-run", "bk-run", "bk-vols")
 }
+
+func volID(v core.BackupVolume) string { return "bk-vol:" + v.Name }
 
 func (p *bkPanel) input(id string) *textinput.Model {
 	switch id {
@@ -139,6 +153,9 @@ func (p *bkPanel) setFocus(st core.BackupStatus, i int) tea.Cmd {
 
 func (p *bkPanel) deactivate() {
 	p.active, p.confirmKey = false, false
+	if p.volsOpen {
+		p.volsOpen, p.focus = false, 0
+	}
 	for _, ti := range p.inputs() {
 		ti.Blur()
 	}
@@ -177,7 +194,29 @@ func (p *bkPanel) press(st core.BackupStatus, id string) tea.Cmd {
 		p.info = &box
 		return nil
 	}
+	if name, ok := strings.CutPrefix(id, "bk-vol:"); ok {
+		i := slices.IndexFunc(p.vols, func(v core.BackupVolume) bool { return v.Name == name })
+		if i < 0 {
+			return nil
+		}
+		on := !p.vols[i].On
+		return p.run("volume", func(ctx context.Context) bkDoneMsg {
+			if err := p.api.SetBackupVolume(ctx, name, on); err != nil {
+				return bkDoneMsg{err: err}
+			}
+			vols, err := p.api.BackupVolumes(ctx)
+			return bkDoneMsg{err: err, vols: vols}
+		})
+	}
 	switch id {
+	case "bk-vols":
+		return p.run("volumes", func(ctx context.Context) bkDoneMsg {
+			vols, err := p.api.BackupVolumes(ctx)
+			return bkDoneMsg{err: err, vols: vols}
+		})
+	case "bk-vols-back":
+		p.volsOpen, p.err = false, ""
+		return p.setFocus(st, slices.Index(p.ids(st), "bk-vols"))
 	case "bk-provider":
 		next := backup.ProviderOneDrive
 		if st.Provider == backup.ProviderOneDrive {
@@ -261,6 +300,14 @@ func (p *bkPanel) update(st core.BackupStatus, msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch d.action {
+	case "volumes":
+		if !p.active {
+			return nil, true // saiu do painel enquanto media
+		}
+		p.vols, p.volsOpen = d.vols, true
+		return p.setFocus(st, 0), true
+	case "volume":
+		p.vols = d.vols
 	case "logout":
 		p.done = backup.ProviderName(st.Provider) + " desconectado (os backups que ja estao la ficam)."
 	case "key":
@@ -272,7 +319,11 @@ func (p *bkPanel) update(st core.BackupStatus, msg tea.Msg) (tea.Cmd, bool) {
 			p.done = "Backup automatico desligado (o manual continua)."
 		}
 	case "backup":
-		p.done = fmt.Sprintf("Backup %s no %s (%s).", d.run.File, backup.ProviderName(d.run.Provider), databases.HumanSize(d.run.Size))
+		p.done = fmt.Sprintf("Backup %s no %s (%s", d.run.File, backup.ProviderName(d.run.Provider), databases.HumanSize(d.run.Size))
+		if d.run.Volumes > 0 {
+			p.done += ", mais " + databases.HumanSize(d.run.Sent) + " novos dos volumes"
+		}
+		p.done += ")."
 	}
 	return nil, true
 }
@@ -281,6 +332,9 @@ func (p *bkPanel) key(st core.BackupStatus, msg tea.KeyPressMsg) tea.Cmd {
 	id := p.focusID(st)
 	switch k := msg.String(); k {
 	case "esc":
+		if p.volsOpen {
+			return p.press(st, "bk-vols-back")
+		}
 		p.deactivate()
 		return nil
 	case "tab", "down":
@@ -340,6 +394,10 @@ func (p *bkPanel) click(st core.BackupStatus, msg tea.MouseMsg) (tea.Cmd, bool) 
 func (p *bkPanel) view(st core.BackupStatus, w, h int, head string) string {
 	v := p.newView(st, w)
 	var b strings.Builder
+	if p.volsOpen {
+		v.viewVolumes(&b, head, h)
+		return p.th.panel(p.active, w, h).MaxHeight(h + 2).Render(b.String())
+	}
 	v.viewHeader(&b, head)
 	for _, part := range []func(*strings.Builder){v.viewLogin, v.viewKey, v.viewSchedule, v.viewRun} {
 		part(&b)
@@ -421,6 +479,46 @@ func (v *bkView) viewHeader(b *strings.Builder, head string) {
 		b.WriteString(wrap.Foreground(t.ok).Render(p.done) + "\n")
 	}
 	b.WriteString(rule)
+}
+
+// viewVolumes desenha a lista dos volumes, rolada pra linha com o foco.
+func (v *bkView) viewVolumes(b *strings.Builder, head string, h int) {
+	p, t := v.p, v.t
+	b.WriteString(head + "\n\n" + v.btn("bk-vols-back", "Voltar", btnNeutral) + "  " + t.bold().Render("Volumes no backup") + "\n")
+	b.WriteString(v.muted.Render(ansi.Truncate("Enter ou clique poe e tira. Tire so o que o app refaz sozinho (cache, dado baixado).", max(1, v.w-6), "…")) + "\n")
+	if p.err != "" {
+		b.WriteString(v.t.fg(t.danger).Render(ansi.Truncate(p.err, max(1, v.w-6), "…")) + "\n")
+	}
+	b.WriteString("\n")
+	if len(p.vols) == 0 {
+		b.WriteString(v.muted.Render("Nenhum app com volume, e o Garage nao subiu.") + "\n")
+		return
+	}
+	rows := max(1, h-8)
+	top := max(0, min(p.focus-1-rows/2, len(p.vols)-rows))
+	for _, vol := range p.vols[top:min(len(p.vols), top+rows)] {
+		mark, style := t.fg(t.ok).Render("✓"), t.fg(t.text)
+		if !vol.On {
+			mark, style = t.fg(t.danger).Render("✗"), v.muted
+		}
+		cursor := "  "
+		if volID(vol) == v.focusID {
+			cursor, style = t.fg(t.accent).Bold(true).Render("› "), t.fg(t.accent).Bold(true)
+		}
+		name := vol.Name
+		if vol.Set == "garage" {
+			name = "garage (todos os buckets)"
+		}
+		size := fmt.Sprintf("%s · %d arquivos", databases.HumanSize(vol.Size), vol.Files)
+		if vol.Error != "" {
+			size = "tamanho: " + firstLine(vol.Error)
+		}
+		line := ansi.Truncate(fmt.Sprintf("%-36s %s", name, size), max(1, v.w-12), "…")
+		b.WriteString(p.zones.Mark(volID(vol), cursor+mark+" "+style.Render(line)) + "\n")
+	}
+	if len(p.vols) > rows {
+		b.WriteString(v.muted.Render(fmt.Sprintf("%d de %d (↑↓ rola)", min(len(p.vols), top+rows), len(p.vols))))
+	}
 }
 
 // viewLogin desenha o passo 1: o login no destino.
@@ -509,6 +607,9 @@ func (v *bkView) viewRun(b *strings.Builder) {
 		when := l.At.Local().Format("02/01 15:04")
 		if l.OK() {
 			last := fmt.Sprintf("Ultimo: %s · %s · %d databases", when, databases.HumanSize(l.Size), l.Databases)
+			if l.Volumes > 0 {
+				last += fmt.Sprintf(" · volumes %s", databases.HumanSize(l.VolumeSize))
+			}
 			title += "  " + t.fg(t.ok).Render(ansi.Truncate(last, max(1, w-26), "…"))
 		} else {
 			failed = "Ultimo (" + when + ") falhou: " + cmpOrStr(l.Error, strings.Join(l.Errors, "; "))
@@ -522,7 +623,11 @@ func (v *bkView) viewRun(b *strings.Builder) {
 	if st.Running {
 		label, k = "Fazendo backup...", btnOff
 	}
-	b.WriteString("  " + v.btn("bk-run", label, k))
+	vols := "Volumes"
+	if v.p.busy == "volumes" {
+		vols = "Medindo..."
+	}
+	b.WriteString("  " + v.btn("bk-run", label, k) + " " + v.btn("bk-vols", vols, btnNeutral))
 	switch {
 	case st.Running && st.Step != "":
 		b.WriteString("  " + t.fg(t.warn).Render(st.Step))
@@ -558,10 +663,11 @@ func bkInfo(st core.BackupStatus, id string) infoBox {
 		return infoBox{"Backup agora", "Faz um backup na hora, sem esperar o horario (precisa dos passos de cima, menos o horario). " +
 			"Se o envio falhar, o cais tenta de novo e mostra a nova tentativa em Proximo.\n\n" +
 			"Restaurar (na VPS): cais backup files lista os arquivos; cais backup restore <arquivo> -key <arquivo> postgres/<db> " +
-			"volta um banco."}
+			"volta um banco, e volumes/<app> os volumes de um app. VPS perdida: cais backup recover, numa nova, monta tudo.\n\n" +
+			"Volumes: o tamanho de cada um e quais entram. So o que mudou sobe, e cada app fica pausado so enquanto o que ele acabou de gravar e copiado."}
 	}
-	return infoBox{"Backups", "Os bancos da infra e o estado do cais, num arquivo criptografado por dia, no destino escolhido. " +
-		"Destino: ←→ troca entre Google Drive e OneDrive; o login de cada um fica guardado.\n\n" + core.BackupGap}
+	return infoBox{"Backups", "Os bancos da infra, os buckets, os volumes dos apps e o estado do cais, criptografados, no destino escolhido. " +
+		"Destino: ←→ troca entre Google Drive e OneDrive; o login de cada um fica guardado."}
 }
 
 // loginNote explica que o app e o do cais (sem registrar nada) e onde

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -178,6 +179,12 @@ func (d *Drive) Folder(ctx context.Context, id, name string) (string, error) {
 	return f.ID, err
 }
 
+// Folders sao as pastas de backup que o cais criou nesta conta.
+func (d *Drive) Folders(ctx context.Context) ([]File, error) {
+	all, err := d.query(ctx, "mimeType = 'application/vnd.google-apps.folder' and trashed = false")
+	return slices.DeleteFunc(all, func(f File) bool { return !strings.HasPrefix(f.Name, FolderPrefix) }), err
+}
+
 // Put envia o arquivo (size bytes de r) pra pasta, pelo envio resumable:
 // uma sessao e depois o conteudo inteiro num PUT.
 func (d *Drive) Put(ctx context.Context, folder, name string, r io.Reader, size int64) (File, error) {
@@ -215,11 +222,15 @@ func (d *Drive) Put(ctx context.Context, folder, name string, r io.Reader, size 
 // List devolve os arquivos da pasta (fora da lixeira), do mais velho pro
 // mais novo.
 func (d *Drive) List(ctx context.Context, folder string) ([]File, error) {
+	return d.query(ctx, "'"+strings.ReplaceAll(folder, "'", `\'`)+"' in parents and trashed = false")
+}
+
+func (d *Drive) query(ctx context.Context, query string) ([]File, error) {
 	var all []File
 	page := ""
 	for {
 		q := url.Values{
-			"q":        {"'" + strings.ReplaceAll(folder, "'", `\'`) + "' in parents and trashed = false"},
+			"q":        {query},
 			"fields":   {"nextPageToken,files(id,name,size,createdTime)"},
 			"orderBy":  {"createdTime"},
 			"pageSize": {"1000"},

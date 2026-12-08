@@ -90,6 +90,8 @@ type Deps struct {
 	// docker.ContainerNetworks.
 	RunContainer      func(ctx context.Context, opts docker.RunOptions, stdin io.Reader, stdout io.Writer, args ...string) error
 	ContainerNetworks func(ctx context.Context, name string) ([]string, bool)
+	// Volumes e o docker do backup dos volumes (padrao: docker.CLI).
+	Volumes VolumeDocker
 	// PruneBuildCache e a limpeza diaria do cache de build.
 	PruneBuildCache func(ctx context.Context) error
 	// NginxPaths, RunHost e ProbeHTTPS sao o nginx da VPS (cais nginx
@@ -348,6 +350,9 @@ func New(d Deps) *Core {
 	}
 	if d.ContainerNetworks == nil {
 		d.ContainerNetworks = docker.ContainerNetworks
+	}
+	if d.Volumes == nil {
+		d.Volumes = docker.CLI{}
 	}
 	if d.PruneBuildCache == nil {
 		d.PruneBuildCache = docker.PruneBuildCache

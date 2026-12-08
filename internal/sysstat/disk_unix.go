@@ -20,3 +20,12 @@ func statDisk(path string) (Disk, uint64, error) {
 	used := total - fs.Bfree*bs
 	return Disk{Path: path, Total: total, Used: used}, uint64(st.Dev), nil
 }
+
+// Free e o espaco livre no disco de path.
+func Free(path string) (uint64, error) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(path, &fs); err != nil {
+		return 0, err
+	}
+	return fs.Bavail * uint64(fs.Bsize), nil
+}

@@ -86,7 +86,10 @@ const (
 	MethodBackupSchedule   = "backup.schedule" // params: backupScheduleParams
 	MethodBackupRun        = "backup.run"
 	MethodBackupFiles      = "backup.files"
-	MethodBackupRestore    = "backup.restore" // params: core.RestoreRequest
+	MethodBackupVolumes    = "backup.volumes"
+	MethodBackupVolumeSet  = "backup.volume.set" // params: backupVolumeParams
+	MethodBackupRecover    = "backup.recover"    // params: core.RecoverRequest
+	MethodBackupRestore    = "backup.restore"    // params: core.RestoreRequest
 	MethodNginxSites       = "nginx.sites"
 	MethodNginxPublish     = "nginx.publish" // params: nginxParams
 	// MethodDatabaseRestore substitui um database por um dump: depois da
@@ -210,6 +213,11 @@ type nginxParams struct {
 type appBucketParams struct {
 	App    string `json:"app"`
 	Bucket string `json:"bucket"`
+}
+
+type backupVolumeParams struct {
+	Name string `json:"name"`
+	On   bool   `json:"on"`
 }
 
 type backupScheduleParams struct {

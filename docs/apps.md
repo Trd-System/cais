@@ -171,8 +171,8 @@ a lista em `problems`):
 
 Avisos (nao bloqueiam): `.env` fora do `.dockerignore`, build arg com nome
 de segredo (`TOKEN`, `PASSWORD`, `API_KEY`...: fica na imagem), bind com
-escrita dentro do codigo (some no proximo deploy), volumes do app (nao entram
-no backup).
+escrita dentro do codigo (some no proximo deploy; volume nomeado fica e
+entra no [backup](backups.md#volumes)).
 
 ## Variaveis e o cais run
 

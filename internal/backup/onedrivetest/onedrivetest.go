@@ -247,8 +247,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		id := fmt.Sprintf("u%d", s.next)
 		s.sessions[id] = &session{parent: m[1], name: m[2], size: -1}
 		js(200, map[string]any{"uploadUrl": s.URL + "/upload/" + id})
-	case childrenRe.MatchString(p) && r.Method == "GET":
-		parent := childrenRe.FindStringSubmatch(p)[1]
+	case (childrenRe.MatchString(p) || p == "/v1.0/me/drive/special/approot/children") && r.Method == "GET":
+		parent := "approot"
+		if m := childrenRe.FindStringSubmatch(p); m != nil {
+			parent = m[1]
+		}
 		if s.items[parent] == nil {
 			fail(404, "itemNotFound")
 			return

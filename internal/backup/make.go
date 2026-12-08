@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,6 +32,8 @@ type Job struct {
 	// Dump escreve em w o dump SQL do database.
 	Dump func(ctx context.Context, db DB, w io.Writer) error
 	Dirs []Dir
+	// Manifests sao os volumes ja copiados (os pacotes deles ja subiram).
+	Manifests []*Manifest
 	// Tmp e a pasta (do root) dos dumps temporarios.
 	Tmp string
 	Now time.Time
@@ -61,6 +64,12 @@ func Make(ctx context.Context, job Job, w io.Writer) (Result, error) {
 		err := bw.AddStream(ctx, name, func(ctx context.Context, w io.Writer) error { return job.Dump(ctx, db, w) })
 		if err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s/%s: %v", db.Engine, db.Name, err))
+		}
+	}
+	for _, m := range job.Manifests {
+		err := bw.AddStream(ctx, path.Join("volumes", m.Set+".json"), func(_ context.Context, w io.Writer) error { return json.NewEncoder(w).Encode(m) })
+		if err != nil {
+			return res, err
 		}
 	}
 	for _, d := range job.Dirs {

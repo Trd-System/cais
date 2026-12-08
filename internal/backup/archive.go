@@ -30,6 +30,10 @@ type Writer struct {
 // NewWriter comeca um backup criptografado pra recipient (chave publica
 // age1...). tmp e uma pasta so do root pros dumps temporarios.
 func NewWriter(w io.Writer, recipient, tmp string, now time.Time) (*Writer, error) {
+	return newWriter(w, recipient, tmp, now, gzip.DefaultCompression)
+}
+
+func newWriter(w io.Writer, recipient, tmp string, now time.Time, level int) (*Writer, error) {
 	r, err := age.ParseX25519Recipient(strings.TrimSpace(recipient))
 	if err != nil {
 		return nil, fmt.Errorf("chave publica do backup invalida: %w", err)
@@ -38,7 +42,10 @@ func NewWriter(w io.Writer, recipient, tmp string, now time.Time) (*Writer, erro
 	if err != nil {
 		return nil, err
 	}
-	gz := gzip.NewWriter(enc)
+	gz, err := gzip.NewWriterLevel(enc, level)
+	if err != nil {
+		return nil, err
+	}
 	return &Writer{enc: enc, gz: gz, tw: tar.NewWriter(gz), tmp: tmp, now: now}, nil
 }
 

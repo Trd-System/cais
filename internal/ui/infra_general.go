@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -318,8 +319,8 @@ func (m *model) viewInfraGeneral(w, h int) string {
 		}
 	}
 
-	if st.Name == "garage" && st.Enabled {
-		b.WriteString(wrap.Foreground(t.warn).Render("Os arquivos dos buckets nao entram no backup do cais.") + "\n")
+	if st.Name == "garage" && st.Enabled && slices.Contains(m.state.Backup.SkipVolumes, "garage") {
+		b.WriteString(wrap.Foreground(t.warn).Render("Os buckets estao fora do backup (Setup > Backups > Volumes).") + "\n")
 	}
 	if m.nginxShown(st) {
 		b.WriteString("\n" + m.viewNginx(inner, focusID))

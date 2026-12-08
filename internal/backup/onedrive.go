@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -186,6 +187,12 @@ func (o *OneDrive) Folder(ctx context.Context, id, name string) (string, error) 
 	return it.ID, err
 }
 
+// Folders sao as pastas de backup dentro da pasta do app.
+func (o *OneDrive) Folders(ctx context.Context) ([]File, error) {
+	all, err := o.children(ctx, "/me/drive/special/approot/children", true)
+	return slices.DeleteFunc(all, func(f File) bool { return !strings.HasPrefix(f.Name, FolderPrefix) }), err
+}
+
 // Put envia o arquivo pra pasta por uma sessao de envio, em pedacos (o
 // Graph nao aceita mais que 60 MiB por requisicao).
 func (o *OneDrive) Put(ctx context.Context, folder, name string, r io.Reader, size int64) (File, error) {
@@ -253,8 +260,12 @@ func (o *OneDrive) send(ctx context.Context, session string, r io.Reader, size i
 // List devolve os arquivos da pasta (sem subpastas), do mais velho pro
 // mais novo.
 func (o *OneDrive) List(ctx context.Context, folder string) ([]File, error) {
+	return o.children(ctx, "/me/drive/items/"+url.PathEscape(folder)+"/children", false)
+}
+
+func (o *OneDrive) children(ctx context.Context, path string, folders bool) ([]File, error) {
 	var all []File
-	next := "/me/drive/items/" + url.PathEscape(folder) + "/children?$select=id,name,size,createdDateTime,folder&$top=200"
+	next := path + "?$select=id,name,size,createdDateTime,folder&$top=200"
 	for next != "" {
 		var res struct {
 			Value []item `json:"value"`
@@ -264,7 +275,7 @@ func (o *OneDrive) List(ctx context.Context, folder string) ([]File, error) {
 			return nil, err
 		}
 		for _, it := range res.Value {
-			if it.Folder == nil {
+			if (it.Folder != nil) == folders {
 				all = append(all, it.file())
 			}
 		}

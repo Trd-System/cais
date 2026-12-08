@@ -74,7 +74,7 @@ Nginx da VPS (migracao, com o proxy do cais atras dele):
   cais nginx list                    dominios dos apps e como cada um esta no nginx
   cais nginx publish <dominio>       leva o dominio pro cais no nginx (site, certificado, reload)
 
-Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
+Backup (bancos, buckets, volumes e estado, criptografado, pro Google Drive ou OneDrive):
   cais backup status                 configuracao, proximo e ultimo backup
   cais backup provider google|onedrive
                                      escolhe o destino: Google Drive ou OneDrive pessoal
@@ -84,9 +84,13 @@ Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
   cais backup schedule HH:MM|off [-days 30]
                                      horario diario (fuso da VPS) e retencao
   cais backup now                    faz um backup agora
+  cais backup volumes [on|off <volume>]
+                                     volumes dos apps e buckets: tamanho e o que entra no backup
   cais backup files                  lista os backups no destino
-  cais backup restore <backup> -key <arquivo> [engine/database ...] [-yes]
-                                     devolve databases ao estado do backup
+  cais backup restore <backup> -key <arquivo> [item ...] [-yes]
+                                     devolve bancos e volumes ao estado do backup
+  cais backup recover [<backup> [<pasta>]] -key <arquivo> [-yes]
+                                     monta numa VPS nova tudo o que o backup tem
   cais backup open <arquivo> -key <arquivo> -to <pasta>
                                      extrai um backup baixado (sem o daemon, ate numa VPS nova)
 
@@ -203,7 +207,7 @@ Nginx da VPS (migracao, com o proxy do cais atras dele):
   cais nginx list                    dominios dos apps e como cada um esta no nginx
   cais nginx publish <dominio>       leva o dominio pro cais no nginx (site, certificado, reload)
 
-Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
+Backup (bancos, buckets, volumes e estado, criptografado, pro Google Drive ou OneDrive):
   cais backup status                 configuracao, proximo e ultimo backup
   cais backup provider google|onedrive
                                      escolhe o destino: Google Drive ou OneDrive pessoal
@@ -213,9 +217,13 @@ Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
   cais backup schedule HH:MM|off [-days 30]
                                      horario diario (fuso da VPS) e retencao
   cais backup now                    faz um backup agora
+  cais backup volumes [on|off <volume>]
+                                     volumes dos apps e buckets: tamanho e o que entra no backup
   cais backup files                  lista os backups no destino
-  cais backup restore <backup> -key <arquivo> [engine/database ...] [-yes]
-                                     devolve databases ao estado do backup
+  cais backup restore <backup> -key <arquivo> [item ...] [-yes]
+                                     devolve bancos e volumes ao estado do backup
+  cais backup recover [<backup> [<pasta>]] -key <arquivo> [-yes]
+                                     monta numa VPS nova tudo o que o backup tem
   cais backup open <arquivo> -key <arquivo> -to <pasta>
                                      extrai um backup baixado (sem o daemon, ate numa VPS nova)
 
@@ -940,8 +948,7 @@ o endereco sem eco: https://chave:segredo@host:porta/bucket, com
 desta VPS: o nome dele e a porta interna (http://meu-minio-1:9000/fotos).
 Se a copia falha, o bucket novo e apagado.
 
-Os arquivos dos buckets nao entram no backup do cais (so os databases e o
-estado do cais entram).
+Os arquivos dos buckets entram no backup do cais (cais backup volumes).
 
 Flags:
   -import   copia os arquivos de um bucket de outro S3 (pede o endereco)
@@ -1012,7 +1019,7 @@ Exemplos:
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
 ===== cais backup -h
-Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
+Backup (bancos, buckets, volumes e estado, criptografado, pro Google Drive ou OneDrive):
   cais backup status                 configuracao, proximo e ultimo backup
   cais backup provider google|onedrive
                                      escolhe o destino: Google Drive ou OneDrive pessoal
@@ -1022,9 +1029,13 @@ Backup (bancos e estado do cais, criptografado, pro Google Drive ou OneDrive):
   cais backup schedule HH:MM|off [-days 30]
                                      horario diario (fuso da VPS) e retencao
   cais backup now                    faz um backup agora
+  cais backup volumes [on|off <volume>]
+                                     volumes dos apps e buckets: tamanho e o que entra no backup
   cais backup files                  lista os backups no destino
-  cais backup restore <backup> -key <arquivo> [engine/database ...] [-yes]
-                                     devolve databases ao estado do backup
+  cais backup restore <backup> -key <arquivo> [item ...] [-yes]
+                                     devolve bancos e volumes ao estado do backup
+  cais backup recover [<backup> [<pasta>]] -key <arquivo> [-yes]
+                                     monta numa VPS nova tudo o que o backup tem
   cais backup open <arquivo> -key <arquivo> -to <pasta>
                                      extrai um backup baixado (sem o daemon, ate numa VPS nova)
 
@@ -1036,9 +1047,8 @@ Uso: cais backup status
 
 Configuracao, proximo e ultimo backup.
 
-Mostra a configuracao, o proximo e o ultimo backup, e o que fica de fora:
-os arquivos do Garage (buckets S3) e os volumes dos apps nao entram no
-backup do cais.
+Mostra a configuracao, o proximo e o ultimo backup, e os volumes que ficam
+de fora.
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
@@ -1106,6 +1116,24 @@ Faz um backup agora.
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
+===== cais backup volumes -h
+Uso: cais backup volumes [on|off <volume>]
+
+Volumes dos apps e buckets: tamanho e o que entra no backup.
+
+Todos entram; "off" tira um (cache, dado que o app baixa de novo). Os buckets
+do Garage entram ou saem juntos, com o nome garage.
+
+So os arquivos que mudaram sobem a cada backup. O app fica pausado enquanto
+o que ele gravou nos ultimos minutos e copiado (segundos, normalmente); o
+resto e copiado com ele no ar.
+
+Exemplos:
+  cais backup volumes
+  cais backup volumes off clima_cache
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
 ===== cais backup files -h
 Uso: cais backup files
 
@@ -1114,19 +1142,49 @@ Lista os backups no destino.
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
 ===== cais backup restore -h
-Uso: cais backup restore <backup> -key <arquivo> [engine/database ...] [-yes]
+Uso: cais backup restore <backup> -key <arquivo> [item ...] [-yes]
 
-Devolve databases ao estado do backup.
+Devolve bancos e volumes ao estado do backup.
 
-Sem databases, so lista o que o backup tem. Com databases, apaga o
-conteudo atual de cada um (as conexoes abertas caem), recria com o mesmo
-usuario e senha e poe o dump do backup. O database tem que existir no cais.
-A chave privada so passa pela memoria do daemon.
+Sem itens, so lista o que o backup tem. Cada item e substituido pelo do
+backup:
+  postgres/<db>, mysql/<db>   o database e apagado (as conexoes caem) e
+                              recriado com o mesmo usuario e senha
+  volumes/<app>               todos os volumes do app; ele para so na troca
+  volumes/garage              todos os buckets, com as chaves de entao
+O database ou o app tem que existir no cais. A chave privada so passa pela
+memoria do daemon.
 
 Exemplos:
   cais backup files
   cais backup restore cais-vps-2026-11-13_0300.tar.gz.age -key chave.txt
-  cais backup restore cais-vps-2026-11-13_0300.tar.gz.age -key chave.txt postgres/loja
+  cais backup restore cais-vps-2026-11-13_0300.tar.gz.age -key chave.txt postgres/loja volumes/loja
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais backup recover -h
+Uso: cais backup recover [<backup> [<pasta>]] -key <arquivo> [-yes]
+
+Monta numa VPS nova tudo o que o backup tem.
+
+Pra quando a VPS se perdeu. Numa VPS nova, com o cais instalado e mais nada:
+
+  cais backup provider onedrive      # so se os backups estao no OneDrive
+  cais backup login                  # a mesma conta dos backups
+  cais backup recover                # lista os backups da conta
+  cais backup recover <backup> -key chave.txt
+
+Devolve o estado do cais (apps, variaveis, senhas), os buckets e os
+certificados, sobe a infra, devolve os bancos e os volumes e faz o deploy de
+cada app no commit que estava no ar. Um app so sobe depois de os dados dele
+voltarem. Interrompido ou com erro, rodar de novo continua de onde parou.
+
+Recusa uma VPS que ja tem apps, bancos ou infra. Ficam por sua conta o DNS
+dos dominios e a seguranca da VPS (cais host harden).
+
+Flags:
+  -key arquivo   a chave privada do backup (sem ela, pede sem eco)
+  -yes           nao pede confirmacao
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
@@ -1137,7 +1195,9 @@ Extrai um backup baixado (sem o daemon, ate numa VPS nova).
 
 Abre um backup baixado do Drive (ou OneDrive) numa pasta: os dumps (postgres/, mysql/) e
 o estado do cais (state/etc = /etc/cais, state/data = /var/lib/cais, com os
-secrets). Serve pra olhar um dump ou montar uma VPS nova.
+secrets). Os volumes saem em volumes/<app>/<volume> se os pacotes deles
+(dados-*.tar.gz.age, na mesma pasta da nuvem) estiverem junto do backup; sem
+eles, diz quais baixar. Pra montar uma VPS nova, use cais backup recover.
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 

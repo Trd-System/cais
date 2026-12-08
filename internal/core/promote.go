@@ -81,9 +81,14 @@ func (c *Core) RunAutoDeploy(ctx context.Context, every time.Duration) {
 // todos terminam). Commit que ja foi tentado (deu certo ou nao) nao e
 // tentado de novo: um commit quebrado nao vira um deploy por minuto.
 func (c *Core) AutoDeployOnce(ctx context.Context) (started []string, done <-chan struct{}) {
+	finished := make(chan struct{})
+	// recuperando a VPS: cada app sobe no commit que estava no ar
+	if c.backup.recovering.Load() {
+		close(finished)
+		return nil, finished
+	}
 	m := c.appManager()
 	list, err := m.List()
-	finished := make(chan struct{})
 	if err != nil {
 		c.autoLog("", err)
 		close(finished)

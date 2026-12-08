@@ -63,7 +63,6 @@ func (e *cli) runBucket(args []string) error {
 			fmt.Fprintf(e.out, "Bucket %s criado (endpoint %s, regiao %s, path-style, rede %s).\n", info.Name, info.Endpoint, info.Region, info.Network)
 		}
 		fmt.Fprintf(e.out, "Ligue ao app com: cais app bucket <app> %s (o app recebe as variaveis %s).\n", info.Name, strings.Join(info.Vars, ", "))
-		fmt.Fprintln(e.out, "Atencao: os arquivos dos buckets nao entram no backup do cais.")
 	case "delete":
 		if len(pos) != 1 {
 			return errors.New("uso: cais bucket delete <nome> [-yes]")
@@ -90,7 +89,6 @@ func (e *cli) runBucket(args []string) error {
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", b.Name, strings.Join(b.Vars, ", "), cmpOr(b.Size, "?"), cmpOr(strings.Join(b.Apps, ", "), "-"))
 		}
 		w.Flush()
-		fmt.Fprintln(e.out, "\nAtencao: os arquivos dos buckets nao entram no backup do cais.")
 	}
 	return nil
 }

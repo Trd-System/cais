@@ -249,6 +249,14 @@ func TestCLIComandos(t *testing.T) {
 		{name: "backup schedule", args: "backup schedule 03:00 -days 10", calls: []string{"SetBackupSchedule", "RefreshBackup"}},
 		{name: "backup schedule off", args: "backup schedule off", calls: []string{"SetBackupSchedule", "RefreshBackup"}},
 		{name: "backup now", args: "backup now"},
+		{name: "backup volumes", args: "backup volumes", setup: func(f *coretest.Recorder) {
+			f.SetOut("BackupVolumes", []core.BackupVolume{{Set: "loja", Name: "loja_cache", Files: 2, Size: 2048}})
+		}, out: []string{"loja_cache", "fora"}, calls: []string{"BackupVolumes"}},
+		{name: "backup volumes off", args: "backup volumes off loja_cache", calls: []string{"SetBackupVolume", "BackupVolumes"}},
+		{name: "backup volumes errado", args: "backup volumes tira loja_cache", code: 1, errOut: []string{"uso: cais backup volumes"}},
+		{name: "backup recover lista", args: "backup recover", setup: func(f *coretest.Recorder) {
+			f.SetOut("RecoverBackup", core.RecoverResult{Sources: []core.RecoverSource{{Folder: "cais-backups-vps", Files: []backup.File{{Name: "cais-vps-x.tar.gz.age"}}}}})
+		}, out: []string{"cais-backups-vps", "cais-vps-x.tar.gz.age"}, calls: []string{"RecoverBackup"}},
 		{name: "backup files", args: "backup files",
 			setup: func(f *coretest.Recorder) { f.SetOut("BackupFiles", []backup.File{{Name: "vps-2026-11-23.cais"}}) },
 			calls: []string{"BackupFiles"}, out: []string{"vps-2026-11-23"}},

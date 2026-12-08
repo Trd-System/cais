@@ -68,6 +68,7 @@ func newBackupCore(t *testing.T) (*Core, *drivetest.Server, *fakeDBs, string) {
 		GoogleEndpoint: s.Endpoint(),
 		DriveAPI:       s.API(),
 		DriveUpload:    s.Upload(),
+		Volumes:        &fakeVolumes{root: filepath.Join(root, "docker"), running: map[string]string{}},
 		ExecStream:     dbs.stream,
 		ExecInput:      dbs.execInput,
 		Hostname:       func() (string, error) { return "vps-teste", nil },
@@ -199,7 +200,7 @@ func TestBackupDoLoginAoRestore(t *testing.T) {
 	if len(dbs.restored) != 0 {
 		t.Fatal("restaurou sem pedir")
 	}
-	res, err = c.RestoreBackup(ctx, RestoreRequest{File: run.File, Identity: priv, Databases: []string{"postgres/loja"}})
+	res, err = c.RestoreBackup(ctx, RestoreRequest{File: run.File, Identity: priv, Items: []string{"postgres/loja"}})
 	if err != nil || !slices.Equal(res.Restored, []string{"postgres/loja"}) {
 		t.Fatalf("restore %+v %v", res, err)
 	}
@@ -211,7 +212,7 @@ func TestBackupDoLoginAoRestore(t *testing.T) {
 	if !strings.Contains(sql, `DROP DATABASE IF EXISTS "loja"`) || !strings.Contains(sql, "senhaLoja123456789") {
 		t.Errorf("SQL %s", sql)
 	}
-	if _, err := c.RestoreBackup(ctx, RestoreRequest{File: run.File, Identity: priv, Databases: []string{"postgres/nao_existe"}}); err == nil {
+	if _, err := c.RestoreBackup(ctx, RestoreRequest{File: run.File, Identity: priv, Items: []string{"postgres/nao_existe"}}); err == nil {
 		t.Error("restaurou database que o cais nao conhece")
 	}
 	_, other, _ := backup.NewKey()
@@ -243,7 +244,7 @@ func TestBackupRetencaoEFalhas(t *testing.T) {
 	dbs.failDump = "blog"
 	c.deps.Now = func() time.Time { return now.Add(time.Minute) }
 	run, err := c.RunBackup(ctx)
-	if err == nil || !strings.Contains(err.Error(), "sem 1 databases") || len(run.Errors) != 1 {
+	if err == nil || !strings.Contains(err.Error(), "sem 1 itens") || len(run.Errors) != 1 {
 		t.Fatalf("backup com banco quebrado: %+v %v", run, err)
 	}
 	if run.Removed != 1 {

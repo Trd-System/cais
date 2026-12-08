@@ -224,7 +224,15 @@ type API interface {
 	RunBackup(ctx context.Context) (BackupRun, error)
 	// BackupFiles lista os backups no destino, do mais novo pro mais velho.
 	BackupFiles(ctx context.Context) ([]backup.File, error)
-	// RestoreBackup devolve databases ao estado de um backup do destino (o
+	// BackupVolumes lista os volumes dos apps e o Garage, com o tamanho e
+	// se entram no backup.
+	BackupVolumes(ctx context.Context) ([]BackupVolume, error)
+	// SetBackupVolume poe ou tira um volume do backup.
+	SetBackupVolume(ctx context.Context, name string, on bool) error
+	// RecoverBackup monta numa VPS nova tudo o que um backup tem; sem File,
+	// lista os backups da conta.
+	RecoverBackup(ctx context.Context, req RecoverRequest) (RecoverResult, error)
+	// RestoreBackup devolve databases e volumes ao estado de um backup do destino (o
 	// database atual e apagado); sem Databases so lista o que o backup tem.
 	RestoreBackup(ctx context.Context, req RestoreRequest) (RestoreResult, error)
 }

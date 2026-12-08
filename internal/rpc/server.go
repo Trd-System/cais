@@ -386,6 +386,11 @@ var handlers = map[string]handler{
 	MethodBackupRun:        get(core.API.RunBackup),
 	MethodBackupFiles:      get(core.API.BackupFiles),
 	MethodBackupRestore:    call(core.API.RestoreBackup),
+	MethodBackupVolumes:    get(core.API.BackupVolumes),
+	MethodBackupRecover:    call(core.API.RecoverBackup),
+	MethodBackupVolumeSet: do(func(a core.API, ctx context.Context, p backupVolumeParams) error {
+		return a.SetBackupVolume(ctx, p.Name, p.On)
+	}),
 	MethodBackupKey: get(func(a core.API, ctx context.Context) (textResult, error) {
 		key, err := a.NewBackupKey(ctx)
 		return textResult{Text: key}, err

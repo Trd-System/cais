@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +32,7 @@ func (e *cli) runBackup(args []string) error {
 		return err
 	}
 	switch sub {
-	case "status", "now", "files", "restore", "provider", "login", "logout", "key", "schedule":
+	case "status", "now", "files", "restore", "provider", "login", "logout", "key", "schedule", "volumes", "recover":
 	case "open":
 		return e.backupOpen(pos, *keyFile, *to)
 	default:
@@ -87,6 +88,10 @@ func (e *cli) runBackup(args []string) error {
 		return e.backupNow(c)
 	case "files":
 		return e.backupFiles(ctx, c)
+	case "volumes":
+		return e.backupVolumes(ctx, c, pos)
+	case "recover":
+		return e.backupRecover(ctx, c, pos, *keyFile, *yes)
 	case "restore":
 		return e.backupRestore(ctx, c, pos, *keyFile, *yes)
 	}
@@ -117,17 +122,145 @@ func (e *cli) backupKey(ctx context.Context, c daemonAPI, yes bool) error {
 
 // backupNow faz um backup agora, mostrando o andamento.
 func (e *cli) backupNow(c daemonAPI) error {
-	return e.withProgress(c, func(ctx context.Context) error {
-		run, err := c.RunBackup(ctx)
-		if run.File != "" && err == nil {
-			fmt.Fprintf(e.out, "Backup %s no %s (%s, %d databases, %d arquivos)", run.File, backup.ProviderName(run.Provider), databases.HumanSize(run.Size), run.Databases, run.Files)
-			if run.Removed > 0 {
-				fmt.Fprintf(e.out, "; %d backups velhos apagados", run.Removed)
-			}
-			fmt.Fprintln(e.out, ".")
-		}
+	var run core.BackupRun
+	err := e.withBackupSteps(c, func(ctx context.Context) (err error) {
+		run, err = c.RunBackup(ctx)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(e.out, "Backup %s no %s (%s, %d databases)", run.File, backup.ProviderName(run.Provider), databases.HumanSize(run.Size), run.Databases)
+	if run.Volumes > 0 {
+		fmt.Fprintf(e.out, "; volumes de %d apps (%d arquivos, %s; %s novos)", run.Volumes, run.VolumeFiles, databases.HumanSize(run.VolumeSize), databases.HumanSize(run.Sent))
+	}
+	if run.Removed > 0 {
+		fmt.Fprintf(e.out, "; %d backups velhos apagados", run.Removed)
+	}
+	fmt.Fprintln(e.out, ".")
+	return nil
+}
+
+// withBackupSteps roda a acao mostrando os passos que o daemon publica.
+func (e *cli) withBackupSteps(c daemonAPI, action func(context.Context) error) error {
+	ctx := context.Background()
+	states, unsubscribe, err := c.Subscribe(ctx)
+	if err != nil {
+		return err
+	}
+	printed := make(chan struct{})
+	go func() {
+		defer close(printed)
+		last := ""
+		for st := range states {
+			if s := st.Backup.Step; s != last {
+				last = s
+				if s != "" {
+					fmt.Fprintln(e.out, "  .. "+s)
+				}
+			}
+		}
+	}()
+	err = action(ctx)
+	unsubscribe()
+	<-printed
+	return err
+}
+
+// backupVolumes lista os volumes ou poe e tira um do backup.
+func (e *cli) backupVolumes(ctx context.Context, c daemonAPI, pos []string) error {
+	if len(pos) != 0 && (len(pos) != 2 || pos[0] != "on" && pos[0] != "off") {
+		return errors.New("uso: cais backup volumes [on|off <volume>]")
+	}
+	if len(pos) == 2 {
+		if err := c.SetBackupVolume(ctx, pos[1], pos[0] == "on"); err != nil {
+			return err
+		}
+	}
+	list, err := c.BackupVolumes(ctx)
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(e.out, "Nenhum app com volume, e o Garage nao subiu.")
+		return nil
+	}
+	w := tabwriter.NewWriter(e.out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "APP\tVOLUME\tARQUIVOS\tTAMANHO\tBACKUP")
+	for _, v := range list {
+		on, size := "entra", databases.HumanSize(v.Size)
+		if !v.On {
+			on = "fora"
+		}
+		if v.Error != "" {
+			size = "? (" + v.Error + ")"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", v.Set, v.Name, v.Files, size, on)
+	}
+	return w.Flush()
+}
+
+// backupRecover lista os backups da conta ou recupera a VPS inteira de um.
+func (e *cli) backupRecover(ctx context.Context, c daemonAPI, pos []string, keyFile string, yes bool) error {
+	if len(pos) > 2 {
+		return errors.New("uso: cais backup recover [<backup> [<pasta>]] -key <arquivo>")
+	}
+	if len(pos) == 0 {
+		res, err := c.RecoverBackup(ctx, core.RecoverRequest{})
+		if err != nil {
+			return err
+		}
+		if len(res.Sources) == 0 {
+			fmt.Fprintln(e.out, "Nenhum backup do cais nesta conta.")
+			return nil
+		}
+		for _, s := range res.Sources {
+			fmt.Fprintln(e.out, s.Folder)
+			for i, f := range s.Files {
+				if i == 5 {
+					fmt.Fprintf(e.out, "  ... e mais %d\n", len(s.Files)-i)
+					break
+				}
+				fmt.Fprintf(e.out, "  %s  %s\n", f.Name, databases.HumanSize(f.Size))
+			}
+		}
+		fmt.Fprintln(e.out, "\nRecupere com: cais backup recover <backup> -key <arquivo com a chave privada>")
+		return nil
+	}
+	identity, err := e.readKey(keyFile)
+	if err != nil {
+		return err
+	}
+	req := core.RecoverRequest{File: pos[0], Identity: identity}
+	if len(pos) == 2 {
+		req.Folder = pos[1]
+	}
+	if !yes {
+		if err := e.confirmName(false, "recuperar", "Monta nesta VPS tudo o que o backup tem: estado do cais, infra, bancos, buckets, volumes e o deploy de cada app. "+
+			"Se a VPS antiga ainda esta no ar, as duas vao rodar os mesmos apps (filas, robos e e-mails em dobro)."); err != nil {
+			return err
+		}
+	}
+	var res core.RecoverResult
+	err = e.withBackupSteps(c, func(ctx context.Context) (err error) {
+		res, err = c.RecoverBackup(ctx, req)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("%w\n(rodar de novo, com o mesmo backup, continua de onde parou)", err)
+	}
+	fmt.Fprintf(e.out, "\n%d itens recuperados.\n", len(res.Restored))
+	fmt.Fprintln(e.out, "Falta o que nao e do cais: apontar o DNS dos dominios pra esta VPS e a seguranca dela (cais host harden).")
+	if len(res.Errors) == 0 {
+		return nil
+	}
+	for _, m := range res.Errors {
+		fmt.Fprintln(e.out, "  !! "+m)
+	}
+	if res.Retry {
+		return errors.New("a recuperacao ficou incompleta: rode de novo com o mesmo backup pra tentar so o que falta")
+	}
+	return errors.New("os dados voltaram, mas ha apps sem deploy")
 }
 
 // backupFiles lista os backups no destino.
@@ -153,26 +286,29 @@ func (e *cli) backupFiles(ctx context.Context, c daemonAPI) error {
 // backupRestore lista o conteudo de um backup ou restaura databases dele.
 func (e *cli) backupRestore(ctx context.Context, c daemonAPI, pos []string, keyFile string, yes bool) error {
 	if len(pos) < 1 {
-		return errors.New("uso: cais backup restore <backup> -key <arquivo> [engine/database ...]")
+		return errors.New("uso: cais backup restore <backup> -key <arquivo> [engine/database | volumes/app ...]")
 	}
 	identity, err := e.readKey(keyFile)
 	if err != nil {
 		return err
 	}
-	req := core.RestoreRequest{File: pos[0], Identity: identity, Databases: pos[1:]}
-	if len(req.Databases) > 0 && !yes {
-		if err := e.confirmName(false, "restaurar", "Restaurar apaga o conteudo atual de "+strings.Join(req.Databases, ", ")+
-			" (as conexoes abertas caem) e poe o do backup no lugar."); err != nil {
+	req := core.RestoreRequest{File: pos[0], Identity: identity, Items: pos[1:]}
+	if len(req.Items) > 0 && !yes {
+		if err := e.confirmName(false, "restaurar", "Restaurar apaga o conteudo atual de "+strings.Join(req.Items, ", ")+
+			" (as conexoes do banco caem, o app dos volumes reinicia) e poe o do backup no lugar."); err != nil {
 			return err
 		}
 	}
-	res, err := c.RestoreBackup(ctx, req)
-	if err != nil {
+	var res core.RestoreResult
+	if err := e.withBackupSteps(c, func(ctx context.Context) (err error) {
+		res, err = c.RestoreBackup(ctx, req)
+		return err
+	}); err != nil {
 		return err
 	}
-	if len(req.Databases) == 0 {
+	if len(req.Items) == 0 {
 		fmt.Fprintln(e.out, "O backup tem: "+strings.Join(res.Available, ", "))
-		fmt.Fprintln(e.out, "Restaure com: cais backup restore "+req.File+" -key <arquivo> engine/database ...")
+		fmt.Fprintln(e.out, "Restaure com: cais backup restore "+req.File+" -key <arquivo> <item> ...")
 		return nil
 	}
 	fmt.Fprintln(e.out, "Restaurado: "+strings.Join(res.Restored, ", "))
@@ -195,8 +331,10 @@ func (e *cli) printBackupStatus(st core.BackupStatus) {
 		when = "todo dia as " + st.Time
 	}
 	fmt.Fprintf(e.out, "Horario:       %s, retencao de %d dias\n", when, st.RetentionDays)
-	fmt.Fprintf(e.out, "Entra:         os databases criados pelo cais e o estado do cais\n")
-	fmt.Fprintf(e.out, "Atencao:       %s\n", core.BackupGap)
+	fmt.Fprintf(e.out, "Entra:         os databases, os buckets, os volumes dos apps e o estado do cais\n")
+	if len(st.SkipVolumes) > 0 {
+		fmt.Fprintf(e.out, "Fora:          %s (cais backup volumes)\n", strings.Join(st.SkipVolumes, ", "))
+	}
 	if !st.Next.IsZero() {
 		retry := ""
 		if st.Retry {
@@ -290,42 +428,58 @@ func (e *cli) backupOpen(pos []string, keyFile, to string) error {
 		return err
 	}
 	defer root.Close()
-	n := 0
-	for {
-		h, err := r.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		name := filepath.FromSlash(strings.TrimSuffix(h.Name, "/"))
-		mode := os.FileMode(h.Mode) & 0o777
-		switch h.Typeflag {
-		case '5': // pasta
-			if err := root.MkdirAll(name, mode|0o700); err != nil {
-				return err
-			}
-		case '0':
-			if dir := filepath.Dir(name); dir != "." {
-				if err := root.MkdirAll(dir, 0o700); err != nil {
-					return err
-				}
-			}
-			out, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode|0o200)
-			if err != nil {
-				return err
-			}
-			_, err = io.Copy(out, r)
-			out.Close()
-			if err != nil {
-				return err
-			}
-			root.Chmod(name, mode)
-			n++
-		}
+	n, err := backup.Extract(r, root, nil)
+	if err != nil {
+		return err
+	}
+	if err := e.openVolumes(filepath.Dir(pos[0]), to, identity); err != nil {
+		return err
 	}
 	fmt.Fprintf(e.out, "%d arquivos extraidos em %s (em %s).\n", n, to, time.Now().Format("15:04:05"))
 	fmt.Fprintln(e.out, "Dumps: postgres/<db>.sql e mysql/<db>.sql. Estado do cais: state/etc (config) e state/data (/var/lib/cais).")
+	return nil
+}
+
+// openVolumes monta os volumes de um backup extraido em to, com os pacotes
+// (dados-*) que estao em from. Sem todos, diz quais baixar.
+func (e *cli) openVolumes(from, to, identity string) error {
+	files, _ := filepath.Glob(filepath.Join(to, "volumes", "*.json"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		m := &backup.Manifest{}
+		if err := json.Unmarshal(data, m); err != nil {
+			return fmt.Errorf("%s: %w", f, err)
+		}
+		set, _ := strings.CutSuffix(filepath.Base(f), ".json")
+		var miss []string
+		for _, p := range m.Packs {
+			if _, err := os.Stat(filepath.Join(from, filepath.Base(p))); err != nil {
+				miss = append(miss, p)
+			}
+		}
+		if len(miss) > 0 {
+			fmt.Fprintf(e.out, "Volumes de %s: baixe da mesma pasta da nuvem, pra junto do backup, e rode de novo: %s\n", set, strings.Join(miss, ", "))
+			continue
+		}
+		dirs := map[string]string{}
+		for i, v := range m.Volumes {
+			if v.Name != filepath.Base(v.Name) || v.Name == ".." || v.Name == "." {
+				return fmt.Errorf("%s: volume %d com nome invalido", f, i)
+			}
+			dirs[v.Name] = filepath.Join(to, "volumes", set, v.Name)
+			if err := os.MkdirAll(dirs[v.Name], 0o700); err != nil {
+				return err
+			}
+		}
+		if err := backup.Restore(context.Background(), m, dirs, identity, os.Geteuid() == 0, func(_ context.Context, p string) (io.ReadCloser, error) {
+			return os.Open(filepath.Join(from, p))
+		}); err != nil {
+			return fmt.Errorf("volumes de %s: %w", set, err)
+		}
+		fmt.Fprintf(e.out, "Volumes de %s em %s\n", set, filepath.Join(to, "volumes", set))
+	}
 	return nil
 }

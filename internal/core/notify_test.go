@@ -208,7 +208,7 @@ func TestAvisoBackupIncompleto(t *testing.T) {
 	c.notifyBackup(&partial, partial, nil) // de novo no dia seguinte
 	wait()
 	got := f.wait(t, 2)
-	for _, want := range []string{"Backup incompleto", "estes databases", "postgres/estoque", "mysql/portal", "5 databases"} {
+	for _, want := range []string{"Backup incompleto", "estes itens", "postgres/estoque", "mysql/portal", "5 databases"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("e-mail sem %q:\n%s", want, got[0])
 		}
@@ -216,7 +216,7 @@ func TestAvisoBackupIncompleto(t *testing.T) {
 	one := BackupRun{Databases: 1, Errors: []string{"postgres/estoque"}}
 	c.notifyBackup(nil, one, nil)
 	wait()
-	if got := f.wait(t, 3); !strings.Contains(got[2], "sem este database:") {
+	if got := f.wait(t, 3); !strings.Contains(got[2], "sem este item:") {
 		t.Errorf("singular:\n%s", got[2])
 	}
 
