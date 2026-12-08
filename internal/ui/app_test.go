@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -846,6 +847,57 @@ func TestInfraExcluirBancoEBucket(t *testing.T) {
 	waitFor(t, m, "loja-fotos excluido.")
 	if list, _ := c.Buckets(ctx); len(list) != 0 {
 		t.Fatalf("bucket continua: %+v", list)
+	}
+}
+
+// credenciais da lista: a senha so aparece depois do botao, copia e some
+// ao esconder, com esc e ao trocar de card; bucket nao tem o botao
+func TestInfraCredenciaisDoBanco(t *testing.T) {
+	c, _, _ := testCore(t, okChecker)
+	setupDone(t, c, "proxy", "postgres", "garage")
+	ctx := context.Background()
+	c.CreateDatabase(ctx, core.DatabaseRequest{Engine: "postgres", Name: "loja"})
+	c.CreateBucket(ctx, core.BucketRequest{Name: "loja-fotos"})
+	creds, err := c.DatabaseCredentials(ctx, "postgres", "loja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := open(t, c)
+	click(t, m, "tab:Infra")
+	click(t, m, "stack:postgres")
+	waitFor(t, m, "Ja criados")
+	if strings.Contains(screen(m), creds.Password) {
+		t.Fatal("a senha aparece sem pedir")
+	}
+	hidden := func(when string) {
+		t.Helper()
+		if m.db.creds != nil || strings.Contains(screen(m), creds.Password) {
+			t.Fatalf("a senha continua %s", when)
+		}
+	}
+	click(t, m, "db-cred:loja")
+	waitFor(t, m, "Credenciais de loja")
+	if !strings.Contains(m.db.view(120), creds.Password) || !strings.Contains(m.db.view(120), "ssh -N -L 5432:127.0.0.1:5432") {
+		t.Fatalf("faltou a senha ou o tunel:\n%s", m.db.view(120))
+	}
+	for id, want := range map[string]string{"db-cred-pass": creds.Password, "db-cred-url": creds.URL, "db-cred-tunnel": creds.Tunnel} {
+		if got := clipboardText(m.db.press(id)); got != want {
+			t.Errorf("%s copiou %q", id, got)
+		}
+	}
+	click(t, m, "db-cred-hide")
+	hidden("depois de esconder")
+	click(t, m, "db-cred:loja")
+	waitFor(t, m, "Credenciais de loja")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	hidden("depois do esc")
+	click(t, m, "db-cred:loja")
+	waitFor(t, m, "Credenciais de loja")
+	click(t, m, "stack:garage")
+	waitFor(t, m, "loja-fotos")
+	hidden("em outro card")
+	if slices.Contains(m.db.ids(), "db-cred:loja-fotos") {
+		t.Error("bucket com credenciais de banco")
 	}
 }
 

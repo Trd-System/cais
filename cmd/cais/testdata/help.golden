@@ -55,6 +55,8 @@ Bancos (no Postgres/MySQL da infra):
   cais db create postgres|mysql <nome> [-extensions postgis] [-import]
                                      database e usuario com senha nova (vazio ou importado)
   cais db list                       databases criados pelo cais: variaveis, espaco e app
+  cais db credentials postgres|mysql <nome>
+                                     usuario, senha, URL e o tunel SSH pra conectar no database
   cais db console postgres|mysql [database]
                                      abre o psql ou o mysql, como administrador
   cais db restore postgres|mysql <nome> -yes < arquivo
@@ -182,6 +184,8 @@ Bancos (no Postgres/MySQL da infra):
   cais db create postgres|mysql <nome> [-extensions postgis] [-import]
                                      database e usuario com senha nova (vazio ou importado)
   cais db list                       databases criados pelo cais: variaveis, espaco e app
+  cais db credentials postgres|mysql <nome>
+                                     usuario, senha, URL e o tunel SSH pra conectar no database
   cais db console postgres|mysql [database]
                                      abre o psql ou o mysql, como administrador
   cais db restore postgres|mysql <nome> -yes < arquivo
@@ -778,6 +782,8 @@ Bancos (no Postgres/MySQL da infra):
   cais db create postgres|mysql <nome> [-extensions postgis] [-import]
                                      database e usuario com senha nova (vazio ou importado)
   cais db list                       databases criados pelo cais: variaveis, espaco e app
+  cais db credentials postgres|mysql <nome>
+                                     usuario, senha, URL e o tunel SSH pra conectar no database
   cais db console postgres|mysql [database]
                                      abre o psql ou o mysql, como administrador
   cais db restore postgres|mysql <nome> -yes < arquivo
@@ -828,6 +834,24 @@ O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando 
 Uso: cais db list
 
 Databases criados pelo cais: variaveis, espaco e app.
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais db credentials -h
+Uso: cais db credentials postgres|mysql <nome>
+
+Usuario, senha, URL e o tunel SSH pra conectar no database.
+
+Mostra a credencial do database (a mesma que o app recebe ao ligar o banco)
+com o endereco do loopback da VPS e o comando do tunel SSH, pra conectar do
+seu computador com o DBeaver, o TablePlus, o psql. A senha aparece na tela.
+O mesmo na TUI: aba Infra, card do banco, botao credenciais na lista.
+
+O tunel precisa de um usuario comum da VPS: o usuario cais nao abre tunel.
+
+Exemplos:
+  cais db credentials postgres loja
+  ssh cais@vps db credentials mysql blog
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 

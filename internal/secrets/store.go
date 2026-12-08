@@ -19,7 +19,7 @@ var ErrNotFound = errors.New("secret nao encontrado")
 
 // Store guarda secrets por nome. O valor nunca sai do daemon por estado ou
 // log. A unica excecao e a credencial de um banco criado pelo cais, que a
-// pessoa pede explicitamente (cais db list, aba Infra) pra por no app.
+// pessoa pede explicitamente (cais db credentials, aba Infra) pra conectar.
 type Store interface {
 	Get(name string) ([]byte, error)
 	Put(name string, value []byte) error

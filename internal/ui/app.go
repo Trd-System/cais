@@ -396,6 +396,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onAppLogsTick(msg)
 	}
 	if cmd, ok := m.db.update(msg); ok {
+		if _, opened := msg.(dbCredsMsg); opened && m.db.creds != nil {
+			m.infraFollow = true // a credencial abre embaixo da lista: rola ate ela
+		}
 		return m, cmd
 	}
 	if cmd, ok := m.bk.update(m.state.Backup, msg); ok {

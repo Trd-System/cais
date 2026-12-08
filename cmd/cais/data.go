@@ -25,7 +25,7 @@ func (e *cli) runBucket(args []string) error {
 	if err != nil {
 		return err
 	}
-	if sub != "create" && sub != "list" && sub != "delete" && sub != "console" {
+	if sub != "create" && sub != "list" && sub != "delete" {
 		return groupError("bucket", sub)
 	}
 	c, err := e.connect(*socket)
@@ -106,7 +106,7 @@ func (e *cli) runDB(args []string) error {
 	if err != nil {
 		return err
 	}
-	if sub != "create" && sub != "list" && sub != "delete" && sub != "restore" {
+	if sub != "create" && sub != "list" && sub != "credentials" && sub != "console" && sub != "delete" && sub != "restore" {
 		return groupError("db", sub)
 	}
 	// a string de conexao tem a senha da origem: nunca por argumento
@@ -158,6 +158,18 @@ func (e *cli) runDB(args []string) error {
 			fmt.Fprintf(e.out, "Database %s criado no %s (host %s:%d, rede %s).\n", info.Name, info.Engine, info.Host, info.Port, info.Network)
 		}
 		fmt.Fprintf(e.out, "Ligue ao app com: cais app db <app> %s/%s (o app recebe as variaveis %s).\n", info.Engine, info.Name, strings.Join(info.Vars, ", "))
+	case "credentials":
+		if len(pos) != 2 {
+			return errors.New("uso: cais db credentials postgres|mysql <nome>")
+		}
+		d, err := c.DatabaseCredentials(ctx, pos[0], pos[1])
+		if err != nil {
+			return err
+		}
+		w := tabwriter.NewWriter(e.out, 0, 0, 2, ' ', 0)
+		fmt.Fprintf(w, "Host\t%s\nPorta\t%d\nDatabase\t%s\nUsuario\t%s\nSenha\t%s\nURL\t%s\n", d.Host, d.Port, d.Database, d.User, d.Password, d.URL)
+		w.Flush()
+		fmt.Fprintf(e.out, "\nDo seu computador, abra o tunel antes (com o seu usuario da VPS: o usuario cais nao abre tunel):\n  %s\n", d.Tunnel)
 	case "restore":
 		return e.restoreDump(ctx, c, pos, *yes)
 	case "delete":

@@ -462,6 +462,33 @@ func TestCreateBucket(t *testing.T) {
 	}
 }
 
+// a credencial pra uma pessoa: a senha guardada e a porta escolhida
+func TestDatabaseCredentials(t *testing.T) {
+	c, _, _ := newAppsCore(t)
+	ctx := context.Background()
+	c.deps.ExecInput = func(context.Context, string, []byte, ...string) (string, error) { return "", nil }
+	cfg, _ := config.Load(c.deps.ConfigPath)
+	cfg.DBPorts = map[string]int{"postgres": 5433}
+	if err := c.SaveConfig(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateDatabase(ctx, DatabaseRequest{Engine: "postgres", Name: "loja"}); err != nil {
+		t.Fatal(err)
+	}
+	pw, _ := c.secretStore().Get("db_postgres_loja")
+	d, err := c.DatabaseCredentials(ctx, "postgres", "loja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.User != "loja" || d.Password != string(pw) || d.URL != "postgres://loja:"+string(pw)+"@127.0.0.1:5433/loja" ||
+		d.Tunnel != "ssh -N -L 5433:127.0.0.1:5433 <usuario>@<vps>" {
+		t.Errorf("credencial %+v", d)
+	}
+	if _, err := c.DatabaseCredentials(ctx, "postgres", "outro"); err == nil || !strings.Contains(err.Error(), "nao existe") {
+		t.Errorf("database que nao existe: %v", err)
+	}
+}
+
 func TestDeleteDatabaseEBucket(t *testing.T) {
 	c, _, _ := newAppsCore(t)
 	ctx := context.Background()

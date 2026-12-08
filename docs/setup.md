@@ -279,7 +279,8 @@ ssh -N -L 5432:127.0.0.1:5432 -L 3306:127.0.0.1:3306 voce@vps
 ```
 
 O `cais setup` mostra esse comando (com as portas escolhidas) e onde ler as
-senhas root.
+senhas root. Pra conectar com o usuario de um database so, veja
+[as credenciais dele](bancos-e-storage.md#ver-as-credenciais).
 
 ## Avisos por e-mail
 

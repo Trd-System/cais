@@ -14,9 +14,23 @@ cais db list
 ```
 
 O cais cria o database e um usuario de mesmo nome com senha nova, que so
-acessa esse database. A senha fica guardada no cais e nao aparece na tela;
-`cais db list` mostra cada database com as variaveis que o app recebe, o app
-ligado e o espaco ocupado.
+acessa esse database. A senha fica guardada no cais; `cais db list` mostra
+cada database com as variaveis que o app recebe, o app ligado e o espaco
+ocupado.
+
+### Ver as credenciais
+
+Pra conectar com um cliente no seu computador (DBeaver, TablePlus, psql), use
+o botao **credenciais** do database na lista (aba **Infra**, card do banco) ou:
+
+```sh
+cais db credentials postgres meu_app
+```
+
+Mostra host, porta, database, usuario, senha, a URL pronta e o comando do
+tunel SSH; na TUI, com botoes de copiar. O banco so escuta no loopback da VPS:
+abra o tunel com o seu usuario da VPS (o usuario `cais` nao abre tunel) e
+conecte em `127.0.0.1`. Nao existe pelo MCP: a senha nao passa pela IA.
 
 ## Importar um banco de outro servidor
 

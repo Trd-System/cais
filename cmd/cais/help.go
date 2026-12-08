@@ -367,6 +367,17 @@ Exemplos:
   cais db create mysql estoque -import
   cais app db portal postgres/portal      # liga ao app`},
 		{name: "db list", usage: "db list", short: "databases criados pelo cais: variaveis, espaco e app"},
+		{name: "db credentials", usage: "db credentials postgres|mysql <nome>", short: "usuario, senha, URL e o tunel SSH pra conectar no database", long: `
+Mostra a credencial do database (a mesma que o app recebe ao ligar o banco)
+com o endereco do loopback da VPS e o comando do tunel SSH, pra conectar do
+seu computador com o DBeaver, o TablePlus, o psql. A senha aparece na tela.
+O mesmo na TUI: aba Infra, card do banco, botao credenciais na lista.
+
+O tunel precisa de um usuario comum da VPS: o usuario cais nao abre tunel.
+
+Exemplos:
+  cais db credentials postgres loja
+  ssh cais@vps db credentials mysql blog`},
 		{name: "db console", usage: "db console postgres|mysql [database]", short: "abre o psql ou o mysql, como administrador", long: `
 Abre o cliente do banco neste terminal, dentro do container (psql como o
 usuario postgres; mysql como root), no database pedido ou no padrao. Sai

@@ -196,6 +196,12 @@ func TestCLIComandos(t *testing.T) {
 			calls: []string{"CreateDatabase"}},
 		{name: "db create sem nome", args: "db create postgres", code: 1, errOut: []string{"uso: cais db create"}, noCalls: true},
 		{name: "db delete -yes", args: "db delete postgres loja -yes", calls: []string{"DeleteDatabase"}},
+		{name: "db credentials", args: "db credentials postgres loja",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("DatabaseCredentials", core.DatabaseCredentials{User: "loja", Password: "S3nha", Port: 5433, Tunnel: "ssh -N -L 5433"})
+			}, calls: []string{"DatabaseCredentials"}, out: []string{"S3nha", "5433", "ssh -N -L 5433"}},
+		{name: "db credentials sem nome", args: "db credentials postgres", code: 1, errOut: []string{"uso: cais db credentials"}, noCalls: true},
+		{name: "db console sem banco", args: "db console", code: 1, errOut: []string{"uso: cais db console"}, noCalls: true},
 		{name: "db sem subcomando", args: "db", code: 1, noCalls: true},
 		{name: "db restore sem -yes", args: "db restore postgres loja", stdin: "PGDMP", code: 1, errOut: []string{"confirme com -yes"}, noCalls: true},
 		{name: "db restore sem nome", args: "db restore postgres -yes", stdin: "PGDMP", code: 1, errOut: []string{"uso: cais db restore"}, noCalls: true},

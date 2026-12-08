@@ -43,6 +43,11 @@ type dbPanel struct {
 	// importing e a importacao em andamento, pelo estado do core
 	importing *core.DBImport
 
+	// creds e a credencial aberta (tem a senha: some ao fechar, ao trocar
+	// de card e ao excluir); copied diz o que foi copiado dela
+	creds  *core.DatabaseCredentials
+	copied string
+
 	// excluir: o nome do item aguardando confirmacao (digitar o nome)
 	delName  string
 	delInput *textinput.Model
@@ -71,6 +76,11 @@ type (
 		engine string
 		list   []infraRow
 		err    error
+	}
+	dbCredsMsg struct {
+		engine, name string
+		creds        core.DatabaseCredentials
+		err          error
 	}
 	dbDeletedMsg struct {
 		name string
@@ -108,8 +118,12 @@ func (p *dbPanel) setTheme(th theme) {
 
 func (p *dbPanel) open() bool { return p.engine != "" }
 
-// ids na ordem do Tab: o formulario (extensoes so no Postgres), o excluir
-// de cada item da lista e a confirmacao aberta
+// hideCreds tira a credencial da tela e da memoria.
+func (p *dbPanel) hideCreds() { p.creds, p.copied = nil, "" }
+
+// ids na ordem do Tab: o formulario (extensoes so no Postgres), as
+// credenciais (so dos bancos) e o excluir de cada item da lista, e a
+// credencial ou a confirmacao aberta
 func (p *dbPanel) ids() []string {
 	ids := []string{"db-name", "db-src", "db-create"}
 	switch p.engine {
@@ -119,7 +133,13 @@ func (p *dbPanel) ids() []string {
 		ids = []string{"db-name", "db-src", "db-create"}
 	}
 	for _, d := range p.list {
+		if !p.buckets() {
+			ids = append(ids, "db-cred:"+d.name)
+		}
 		ids = append(ids, "db-del:"+d.name)
+	}
+	if p.creds != nil {
+		ids = append(ids, "db-cred-pass", "db-cred-url", "db-cred-tunnel", "db-cred-hide")
 	}
 	if p.delName != "" {
 		ids = append(ids, "db-del-confirm", "db-del-ok", "db-del-cancel")
@@ -174,6 +194,7 @@ func (p *dbPanel) setFocus(i int) tea.Cmd {
 }
 
 func (p *dbPanel) show(engine string) tea.Cmd {
+	p.hideCreds()
 	p.engine, p.err, p.created, p.busy, p.list, p.done, p.delName, p.active = engine, "", nil, false, nil, "", "", false
 	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.delInput} {
 		ti.SetValue("")
@@ -188,6 +209,7 @@ func (p *dbPanel) show(engine string) tea.Cmd {
 }
 
 func (p *dbPanel) close() {
+	p.hideCreds()
 	p.engine, p.delName, p.active = "", "", false
 	p.src.SetValue("") // tem senha: nao fica no campo depois de fechar
 	for _, ti := range []*textinput.Model{p.name, p.exts, p.src, p.delInput} {
@@ -275,9 +297,43 @@ func splitComma(s string) []string {
 
 func (p *dbPanel) press(id string) tea.Cmd {
 	if name, ok := strings.CutPrefix(id, "db-del:"); ok {
+		p.hideCreds()
 		p.delName, p.err, p.done = name, "", ""
 		p.delInput.SetValue("")
 		return p.setFocus(slices.Index(p.ids(), "db-del-confirm"))
+	}
+	if name, ok := strings.CutPrefix(id, "db-cred:"); ok {
+		if p.busy && p.delName != "" {
+			return nil // excluindo: a confirmacao fica
+		}
+		open := p.creds != nil && p.creds.Database == name
+		p.hideCreds()
+		p.delName, p.err, p.done = "", "", ""
+		if open {
+			return nil
+		}
+		engine := p.engine
+		return func() tea.Msg {
+			creds, err := p.api.DatabaseCredentials(context.Background(), engine, name)
+			return dbCredsMsg{engine, name, creds, err}
+		}
+	}
+	if p.creds != nil {
+		switch id {
+		case "db-cred-pass":
+			p.copied = "Senha copiada."
+			return copyText(p.creds.Password)
+		case "db-cred-url":
+			p.copied = "URL copiada."
+			return copyText(p.creds.URL)
+		case "db-cred-tunnel":
+			p.copied = "Comando do tunel copiado: troque <usuario>@<vps>."
+			return copyText(p.creds.Tunnel)
+		case "db-cred-hide":
+			i := slices.Index(p.ids(), "db-cred:"+p.creds.Database)
+			p.hideCreds()
+			return p.setFocus(max(i, 0))
+		}
 	}
 	switch id {
 	case "db-create":
@@ -326,6 +382,17 @@ func (p *dbPanel) update(msg tea.Msg) (tea.Cmd, bool) {
 			ti.SetValue("")
 		}
 		return p.listCmd(), true
+	case dbCredsMsg:
+		// trocou de card, abriu o excluir ou saiu do botao enquanto lia
+		if msg.engine != p.engine || p.delName != "" || p.focusID() != "db-cred:"+msg.name {
+			return nil, true
+		}
+		if msg.err != nil {
+			p.err = msg.err.Error()
+			return nil, true
+		}
+		p.creds, p.copied = &msg.creds, ""
+		return p.setFocus(slices.Index(p.ids(), "db-cred-pass")), true
 	case dbDeletedMsg:
 		p.busy = false
 		if msg.err != nil {
@@ -471,10 +538,18 @@ func (p *dbPanel) view(w int) string {
 	}
 	if len(p.list) > 0 {
 		b.WriteString("\n" + t.bold().Render("Ja criados") + "\n")
-		del := func(name string) string {
-			return p.zones.Mark("db-del:"+name, t.chip("✕ excluir", btnDanger, focusID == "db-del:"+name || p.delName == name))
+		actions := func(name string) string {
+			del := p.zones.Mark("db-del:"+name, t.chip("✕ excluir", btnDanger, focusID == "db-del:"+name || p.delName == name))
+			if p.buckets() {
+				return del
+			}
+			open := p.creds != nil && p.creds.Database == name
+			return p.zones.Mark("db-cred:"+name, t.chip("credenciais", btnNormal, focusID == "db-cred:"+name || open)) + " " + del
 		}
-		writeInfraRows(&b, nameLabel, p.list, t, w, del)
+		writeInfraRows(&b, nameLabel, p.list, t, w, actions)
+	}
+	if p.creds != nil {
+		b.WriteString(p.viewCreds(w, focusID))
 	}
 	if p.delName != "" {
 		warn := "Excluir o database " + p.delName + " apaga todos os dados dele e o usuario. Nao tem volta."
@@ -498,6 +573,37 @@ func (p *dbPanel) view(w int) string {
 		if p.err != "" {
 			b.WriteString("\n" + wrap.Foreground(t.danger).Render(p.err) + "\n")
 		}
+	}
+	return b.String()
+}
+
+// viewCreds e a credencial aberta: os campos pro cliente do banco, o tunel
+// e os botoes de copiar.
+func (p *dbPanel) viewCreds(w int, focusID string) string {
+	t, c := p.th, p.creds
+	wrap := lipgloss.NewStyle().Width(w)
+	var b strings.Builder
+	b.WriteString("\n" + t.bold().Render("Credenciais de "+c.Database) + "\n")
+	for _, f := range [][2]string{
+		{"Host", c.Host}, {"Porta", fmt.Sprint(c.Port)}, {"Database", c.Database},
+		{"Usuario", c.User}, {"Senha", c.Password}, {"URL", c.URL}, {"Tunel SSH", c.Tunnel},
+	} {
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, t.fg(t.muted).Width(14).Render("  "+f[0]),
+			t.fg(t.text).Width(max(w-14, 10)).Render(f[1])) + "\n")
+	}
+	b.WriteString(wrap.Inherit(t.fg(t.muted)).Render("Rode o tunel no seu computador, com o seu usuario da VPS (o usuario cais nao abre tunel), "+
+		"e conecte no host e na porta acima.") + "\n\n")
+	btn := func(id, label string, k btnKind) string { return p.zones.Mark(id, t.button(label, k, focusID == id)) }
+	row := []string{"  ", btn("db-cred-pass", "Copiar senha", btnNormal), " ", btn("db-cred-url", "Copiar URL", btnNormal)}
+	rest := []string{btn("db-cred-tunnel", "Copiar tunel", btnNormal), " ", btn("db-cred-hide", "Esconder", btnNeutral)}
+	first, second := lipgloss.JoinHorizontal(lipgloss.Top, row...), lipgloss.JoinHorizontal(lipgloss.Top, rest...)
+	if lipgloss.Width(first)+1+lipgloss.Width(second) <= w {
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, first, " ", second) + "\n")
+	} else {
+		b.WriteString(first + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, "  ", second) + "\n")
+	}
+	if p.copied != "" {
+		b.WriteString(wrap.Foreground(t.ok).Render(p.copied+" Se nao colar, ctrl+t mostra pra selecionar com o mouse.") + "\n")
 	}
 	return b.String()
 }
@@ -534,7 +640,7 @@ func (p *dbPanel) viewSource(w int) string {
 // writeInfraRows e a tabela dos databases ou buckets: nome, variaveis que o
 // app recebe (e o app ligado) e espaco ocupado. Se nao cabe em w, as
 // variaveis vao numa segunda linha de cada item.
-func writeInfraRows(b *strings.Builder, nameLabel string, list []infraRow, t theme, w int, del func(name string) string) {
+func writeInfraRows(b *strings.Builder, nameLabel string, list []infraRow, t theme, w int, actions func(name string) string) {
 	nameW, secW := len(nameLabel), len("Variaveis")
 	secs := make([]string, len(list))
 	for i, d := range list {
@@ -546,11 +652,15 @@ func writeInfraRows(b *strings.Builder, nameLabel string, list []infraRow, t the
 		nameW, secW = max(nameW, len(d.name)), max(secW, len(secs[i]))
 	}
 	head := t.fg(t.muted).Bold(true)
-	if 2+nameW+2+secW+2+9+11 > w {
+	actW := 0
+	for _, d := range list {
+		actW = max(actW, lipgloss.Width(actions(d.name)))
+	}
+	if 2+nameW+2+secW+2+9+2+actW > w {
 		row := func(name, size string) string { return fmt.Sprintf("  %-*s  %9s", nameW, name, size) }
 		b.WriteString(head.Render(row(nameLabel, "Espaco")) + "\n")
 		for i, d := range list {
-			b.WriteString(row(d.name, d.size) + "  " + del(d.name) + "\n")
+			b.WriteString(row(d.name, d.size) + "  " + actions(d.name) + "\n")
 			b.WriteString(t.fg(t.muted).Width(w).Render("    "+secs[i]) + "\n")
 		}
 		return
@@ -560,6 +670,6 @@ func writeInfraRows(b *strings.Builder, nameLabel string, list []infraRow, t the
 	}
 	b.WriteString(head.Render(row(nameLabel, "Variaveis", "Espaco")) + "\n")
 	for i, d := range list {
-		b.WriteString(row(d.name, secs[i], d.size) + "  " + del(d.name) + "\n")
+		b.WriteString(row(d.name, secs[i], d.size) + "  " + actions(d.name) + "\n")
 	}
 }

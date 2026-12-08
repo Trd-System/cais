@@ -350,6 +350,9 @@ var handlers = map[string]handler{
 	// bancos e buckets
 	MethodDatabaseCreate: call(core.API.CreateDatabase),
 	MethodDatabases:      get(core.API.Databases),
+	MethodDatabaseCreds: call(func(a core.API, ctx context.Context, p appDBParams) (core.DatabaseCredentials, error) {
+		return a.DatabaseCredentials(ctx, p.Engine, p.Name)
+	}),
 	MethodDatabaseDelete: do(func(a core.API, ctx context.Context, p appDBParams) error {
 		return a.DeleteDatabase(ctx, p.Engine, p.Name)
 	}),

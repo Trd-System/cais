@@ -514,6 +514,9 @@ func (m *model) infraFormKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.db.delName = ""
 			return m.db.setFocus(0)
 		}
+		if m.infraInSub && m.db.open() && m.db.active && m.db.creds != nil {
+			return m.db.press("db-cred-hide")
+		}
 		m.leaveInfraForm()
 		return nil
 	case "tab", "down":

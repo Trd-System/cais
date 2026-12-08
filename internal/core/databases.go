@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -27,8 +28,8 @@ type DatabaseRequest struct {
 	Source string `json:"source,omitempty"`
 }
 
-// DatabaseInfo e um database criado pelo cais. A senha fica guardada no
-// cais e so chega no app, pelas variaveis que o cais run injeta.
+// DatabaseInfo e um database criado pelo cais, sem a senha: ela chega no
+// app pelas variaveis e, pra uma pessoa, por DatabaseCredentials.
 type DatabaseInfo struct {
 	Engine string `json:"engine"`
 	Name   string `json:"name"`
@@ -65,6 +66,40 @@ func (c *Core) dbCredentials(engine, name string) (string, string, error) {
 		return "", "", err
 	}
 	return name, string(pw), nil
+}
+
+// DatabaseCredentials e o acesso de uma pessoa a um database criado pelo
+// cais: o usuario do app, pelo tunel SSH ate o loopback da VPS. Tem a senha:
+// so sai quando pedido (aba Infra, cais db credentials), nunca pelo MCP.
+type DatabaseCredentials struct {
+	Engine   string `json:"engine"`
+	Database string `json:"database"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+	// Host e Port sao os do loopback da VPS, os mesmos na ponta do tunel.
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	// URL e a string de conexao pronta (usuario e senha escapados).
+	URL string `json:"url"`
+	// Tunnel e o comando que abre o tunel, no computador da pessoa.
+	Tunnel string `json:"tunnel"`
+}
+
+// DatabaseCredentials le a credencial guardada de um database.
+func (c *Core) DatabaseCredentials(_ context.Context, engine, name string) (DatabaseCredentials, error) {
+	user, pw, err := c.dbCredentials(engine, name)
+	if err != nil {
+		return DatabaseCredentials{}, err
+	}
+	cfg, err := config.Load(c.deps.ConfigPath)
+	if err != nil {
+		return DatabaseCredentials{}, err
+	}
+	const host = "127.0.0.1"
+	port := cfg.DBPort(engine)
+	u := url.URL{Scheme: engine, User: url.UserPassword(user, pw), Host: fmt.Sprintf("%s:%d", host, port), Path: "/" + name}
+	return DatabaseCredentials{Engine: engine, Database: name, User: user, Password: pw, Host: host, Port: port, URL: u.String(),
+		Tunnel: fmt.Sprintf("ssh -N -L %d:%s:%d <usuario>@<vps>", port, host, port)}, nil
 }
 
 // LinkAppDatabase liga o app a um database da infra: o deploy entrega as

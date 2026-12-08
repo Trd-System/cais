@@ -167,6 +167,9 @@ type API interface {
 	// Databases lista os databases criados pelo cais, com os apps que usam
 	// cada um e o espaco ocupado.
 	Databases(ctx context.Context) ([]DatabaseInfo, error)
+	// DatabaseCredentials e o usuario, a senha e o tunel SSH de um database
+	// criado pelo cais, pra uma pessoa conectar (fora do MCP).
+	DatabaseCredentials(ctx context.Context, engine, name string) (DatabaseCredentials, error)
 	// LinkAppDatabase liga o app a um database da infra: o deploy entrega as
 	// variaveis <ENGINE>_<NOME>_USER, _PASS e _URL.
 	LinkAppDatabase(ctx context.Context, app, engine, name string) error

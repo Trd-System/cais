@@ -231,6 +231,9 @@ func (f *Recorder) CreateDatabase(_ context.Context, req core.DatabaseRequest) (
 func (f *Recorder) Databases(context.Context) ([]core.DatabaseInfo, error) {
 	return ret[[]core.DatabaseInfo](f, "Databases")
 }
+func (f *Recorder) DatabaseCredentials(_ context.Context, engine, name string) (core.DatabaseCredentials, error) {
+	return ret[core.DatabaseCredentials](f, "DatabaseCredentials", engine, name)
+}
 func (f *Recorder) LinkAppDatabase(_ context.Context, app, engine, name string) error {
 	return only(f, "LinkAppDatabase", app, engine, name)
 }
