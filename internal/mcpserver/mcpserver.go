@@ -42,6 +42,12 @@ Fluxo de um app novo:
    de novo. Depois do deploy, apps_list e app_logs mostram como ficou.
    Se a versao nova subiu mas esta com bug, app_rollback volta pra anterior
    (sem build) enquanto a correcao nao chega.
+6. So com o proxy do cais atras do nginx da VPS (nginx_sites e apps_list
+   dizem: behind_proxy / behind_nginx): o deploy NAO publica o dominio. Ele
+   so chega no app depois de nginx_publish (domain). O app_deploy, o
+   app_promote e o app_rollback devolvem em next_steps cada dominio que
+   ainda falta; apps_list, em nginx_pending. Sem o nginx na frente, o
+   Traefik atende direto e este passo nao existe.
 
 Homologacao: e um app com promote_to apontando pra producao (mesmo
 repositorio, compose proprio, ex: docker-compose.homolog.yaml, e rotas com o
@@ -59,10 +65,16 @@ devolve os itens com problema primeiro, cada um com o conserto. Ela so le:
 corrigir, preparar a VPS, fechar o SSH, reiniciar e atualizar ficam com o
 usuario, na TUI (Setup > Seguranca). Diga o que falta e onde corrigir.
 
-Migracao com o nginx da VPS na frente (o proxy do cais atras dele): depois
-do deploy do app no cais (e da importacao dos dados), nginx_publish leva o
-dominio pro cais; nginx_sites mostra quais dominios ainda estao no site
-antigo. Derrubar o compose antigo fica com o usuario.
+Nginx da VPS na frente (o proxy do cais atras dele, comum na migracao de
+apps que ja rodavam na VPS): o nginx recebe as portas 80 e 443 e so repassa
+pro Traefik os dominios publicados com nginx_publish. Um dominio sem isso
+continua no site antigo do nginx (state outro: o app antigo responde) ou
+nao chega em lugar nenhum (state vazio). Ordem: deploy do app no cais,
+importacao dos dados (se havia app antigo com dados), nginx_publish do
+dominio, conferir o status HTTP devolvido. nginx_sites mostra o estado de
+cada dominio. Num app que substitui um antigo, confirme com o usuario que os
+dados ja vieram antes de publicar; num dominio novo (state vazio), publique
+logo depois do deploy. Derrubar o compose antigo fica com o usuario.
 
 Excluir app, banco ou bucket, o Setup da VPS e ligar ou desligar
 servicos (Postgres, MySQL, Garage) nao estao disponiveis aqui, de proposito:
@@ -230,10 +242,15 @@ func (t tools) registerRead(s *mcp.Server) {
 			return text(in.apply(out)), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "apps_list", Annotations: readOnly(),
-		Description: "Lista os apps: repositorio, branch, compose, commit no ar, ultimo deploy, containers (estado, saude e urls: os enderecos publicados pelo Traefik), bancos e buckets ligados."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*mcp.CallToolResult, core.Apps, error) {
+		Description: "Lista os apps: repositorio, branch, compose, commit no ar, ultimo deploy, containers (estado, saude e urls: os enderecos publicados pelo Traefik), bancos e buckets ligados. " +
+			"Com o proxy do cais atras do nginx da VPS (behind_nginx), uma url so chega no app depois do nginx_publish: nginx_pending lista os dominios que ainda faltam."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*mcp.CallToolResult, appsOut, error) {
 			list, err := t.api.CheckApps(ctx)
-			return nil, list, err
+			out := appsOut{Apps: list}
+			if err == nil {
+				out.BehindNginx, out.NginxPending = t.nginxPending(ctx, "")
+			}
+			return nil, out, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_logs", Annotations: readOnly(),
 		Description: "Ultimas linhas do log de um container do app (o nome do container sai de apps_list; " + logsHelp + "). " +
@@ -288,14 +305,16 @@ func (t tools) registerRead(s *mcp.Server) {
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "nginx_sites", Annotations: readOnly(),
 		Description: "Com o proxy do cais atras do nginx da VPS (migracao): cada dominio dos apps do cais (e o do S3) e como esta no nginx. " +
+			"behind_proxy false: o Traefik atende direto, nao ha nginx na frente e nginx_publish nao se aplica. " +
 			"state cais: o nginx repassa pro Traefik (pronto); outro: um site de fora do cais (o app antigo) ainda atende; vazio: nenhum site, o dominio nao chega. " +
+			"Todo dominio que nao esta em cais precisa de nginx_publish pra chegar no app do cais. " +
 			"others: outros arquivos do nginx que tambem declaram o dominio."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*mcp.CallToolResult, core.NginxSites, error) {
 			list, err := t.api.NginxSites(ctx)
 			return nil, list, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "nginx_publish", Annotations: action(),
-		Description: "Poe um dominio no nginx da VPS, repassando pro Traefik (so com o proxy do cais atras do nginx). " +
+		Description: "Poe um dominio no nginx da VPS, repassando pro Traefik (so com o proxy do cais atras do nginx: e o passo que falta depois do deploy, o deploy sozinho nao publica o dominio). " +
 			"Troca o site antigo do dominio (guardado como <dominio>.conf.antes-do-cais), emite o certificado do nginx (certbot) se falta e recarrega; " +
 			"se algo falha, o site anterior volta. Use depois do deploy do app novo e da importacao dos dados: a partir dai o dominio vai pro cais. " +
 			"Qualquer dominio com o DNS na VPS; o que nenhum app do cais atende ainda vira aviso (o Traefik responde 404 ate o deploy). " +
@@ -361,25 +380,28 @@ func (t tools) registerApps(s *mcp.Server) {
 			return nil, p, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_promote", Annotations: action(),
-		Description: "Sobe na producao o commit validado (no ar e de pe) na homologacao, pelo deploy normal: build com a versao no ar e volta automatica se falhar. O commit tem que estar na branch da producao (merge antes). Voltar a producao pra um commit mais velho so com confirm, depois de perguntar ao usuario. Pode levar minutos."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in promoteArgs) (*mcp.CallToolResult, apps.DeployResult, error) {
+		Description: "Sobe na producao o commit validado (no ar e de pe) na homologacao, pelo deploy normal: build com a versao no ar e volta automatica se falhar. O commit tem que estar na branch da producao (merge antes). Voltar a producao pra um commit mais velho so com confirm, depois de perguntar ao usuario. Pode levar minutos. " + nextStepsHelp},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in promoteArgs) (*mcp.CallToolResult, deployOut, error) {
 			res, err := t.api.PromoteApp(ctx, in.App, in.Confirm)
-			return nil, res, err
+			out, err := t.withNginx(ctx, res, err)
+			return nil, out, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_deploy", Annotations: action(),
-		Description: "Deploy do app: baixa o commit, faz o build com a versao antiga no ar e sobe esperando os healthchecks. Se o up falhar, a versao anterior volta. Compose fora do formato do cais e recusado antes do build, com o motivo e a correcao. Pode levar minutos."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in deployArgs) (*mcp.CallToolResult, apps.DeployResult, error) {
+		Description: "Deploy do app: baixa o commit, faz o build com a versao antiga no ar e sobe esperando os healthchecks. Se o up falhar, a versao anterior volta. Compose fora do formato do cais e recusado antes do build, com o motivo e a correcao. Pode levar minutos. " + nextStepsHelp},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in deployArgs) (*mcp.CallToolResult, deployOut, error) {
 			res, err := t.api.DeployApp(ctx, in.App, in.Ref)
 			if err != nil && len(res.Problems) > 0 && !strings.Contains(err.Error(), res.Problems[0]) {
 				err = fmt.Errorf("%w\n- %s", err, strings.Join(res.Problems, "\n- "))
 			}
-			return nil, res, err
+			out, err := t.withNginx(ctx, res, err)
+			return nil, out, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_rollback", Annotations: action(),
-		Description: "Volta o app pra um deploy anterior que deu certo (commit vazio: o anterior ao que esta no ar; o historico esta em apps_list). Usa as imagens guardadas dos ultimos deploys, sem build, e troca sem queda. As variaveis sao as de agora. Com auto_deploy, o automatico espera um commit novo na branch."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in rollbackArgs) (*mcp.CallToolResult, apps.DeployResult, error) {
+		Description: "Volta o app pra um deploy anterior que deu certo (commit vazio: o anterior ao que esta no ar; o historico esta em apps_list). Usa as imagens guardadas dos ultimos deploys, sem build, e troca sem queda. As variaveis sao as de agora. Com auto_deploy, o automatico espera um commit novo na branch. " + nextStepsHelp},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in rollbackArgs) (*mcp.CallToolResult, deployOut, error) {
 			res, err := t.api.RollbackApp(ctx, in.App, in.Commit)
-			return nil, res, err
+			out, err := t.withNginx(ctx, res, err)
+			return nil, out, err
 		})
 }
 

@@ -63,6 +63,13 @@ As ferramentas chamam as mesmas acoes da TUI e do CLI, com as mesmas regras
   `nginx_publish` (migracao atras do nginx: leva um dominio
   pro Traefik, com o site antigo guardado; veja [setup](setup.md#migrar-de-um-nginx-app-por-app)).
 
+**Com o nginx da VPS na frente**, o deploy sozinho nao publica o dominio.
+Pra IA nao esquecer o `nginx_publish`, o `app_deploy`, o `app_promote` e o
+`app_rollback` devolvem `next_steps` com cada dominio do app que o nginx
+ainda nao repassa pro cais (o site antigo ainda atende, ou nenhum site), e o
+`apps_list` traz `behind_nginx` e `nginx_pending`. Sem o nginx na frente,
+nada disso aparece.
+
 **"Esta tudo certo com a VPS?"**: o `security_check` roda a checagem de
 seguranca na hora (a mesma do Checar de novo da TUI) e devolve so ela: o
 resumo, os itens com problema primeiro (cada um com o conserto), o Tailscale
