@@ -1,9 +1,11 @@
 // Package mcpserver expoe o cais como servidor MCP: cada ferramenta chama
 // uma acao da core.API (as mesmas da TUI e do CLI, com as mesmas regras).
 //
-// Nada que apaga dados nem o Setup da VPS entra aqui: excluir app, banco ou
-// bucket, ligar ou desligar servico e a config da VPS ficam so com
-// o humano, pela TUI ou pelo CLI.
+// O Setup da VPS e o que apaga de uma vez nao entram aqui: excluir app,
+// banco ou bucket, ligar ou desligar servico e a config da VPS ficam so com
+// o humano, pela TUI ou pelo CLI. Dentro de um database, a IA le e muda
+// dados (database_query, database_execute), sem mexer na estrutura: o
+// backup diario cobre um erro.
 package mcpserver
 
 import (
@@ -76,6 +78,16 @@ cada dominio. Num app que substitui um antigo, confirme com o usuario que os
 dados ja vieram antes de publicar; num dominio novo (state vazio), publique
 logo depois do deploy. Derrubar o compose antigo fica com o usuario.
 
+Dados dos bancos: database_query roda um SELECT (so leitura) e
+database_execute um INSERT, UPDATE ou DELETE num database do cais
+(databases_list), como o usuario do app. Uma instrucao por chamada.
+Estrutura (CREATE, ALTER, DROP, TRUNCATE, GRANT) nao: muda pela migracao do
+app ou com o usuario. Antes de um UPDATE ou DELETE, confira com um SELECT
+com o mesmo WHERE quantas linhas vao mudar; sem WHERE, so se o usuario
+pediu isso. O backup diario e o que desfaz um erro (restaurar fica com o
+usuario). Nas tabelas, o schema sai de information_schema (Postgres) ou
+SHOW TABLES / DESCRIBE (MySQL).
+
 Excluir app, banco ou bucket, o Setup da VPS e ligar ou desligar
 servicos (Postgres, MySQL, Garage) nao estao disponiveis aqui, de proposito:
 peca ao usuario pra fazer pela TUI ou pelo CLI do cais. Se database_create ou
@@ -106,6 +118,12 @@ func idempotent() *mcp.ToolAnnotations {
 }
 func action() *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{DestructiveHint: &no, OpenWorldHint: &yes}
+}
+
+// writeData e a escrita nos dados de um database: pode apagar (DELETE),
+// entao o cliente pede confirmacao.
+func writeData() *mcp.ToolAnnotations {
+	return &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no}
 }
 
 func text(s string) *mcp.CallToolResult {
@@ -185,6 +203,12 @@ type (
 	}
 	nginxArgs struct {
 		Domain string `json:"domain" jsonschema:"o dominio, ex: app.exemplo.com.br (os dos apps estao em nginx_sites)"`
+	}
+	queryArgs struct {
+		Engine   string `json:"engine" jsonschema:"postgres ou mysql"`
+		Database string `json:"database" jsonschema:"nome do database (veja databases_list)"`
+		SQL      string `json:"sql" jsonschema:"uma instrucao SQL (o ; do fim e opcional)"`
+		MaxRows  int    `json:"max_rows,omitempty" jsonschema:"maximo de linhas devolvidas: 1 a 1000 (padrao 100)"`
 	}
 	bucketLinkArgs struct {
 		App    string `json:"app" jsonschema:"nome do app"`
@@ -458,6 +482,24 @@ func (t tools) registerData(s *mcp.Server) {
 		func(ctx context.Context, _ *mcp.CallToolRequest, in dbCreateArgs) (*mcp.CallToolResult, core.DatabaseInfo, error) {
 			info, err := t.api.CreateDatabase(ctx, core.DatabaseRequest{Engine: in.Engine, Name: in.Name, Extensions: in.Extensions})
 			return nil, info, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "database_query", Annotations: readOnly(),
+		Description: "Roda um SELECT num database do cais e devolve colunas e linhas (cada valor como texto; null e NULL). " +
+			"Aceita SELECT, WITH, VALUES, TABLE e EXPLAIN (no MySQL tambem SHOW e DESCRIBE), uma instrucao por vez, numa transacao so de leitura, " +
+			"como o usuario do app (so o database dele), com limite de 30s. Volta no maximo max_rows linhas; truncated diz que havia mais (use WHERE, LIMIT ou COUNT). " +
+			"Pra mudar dados, database_execute."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in queryArgs) (*mcp.CallToolResult, core.QueryResult, error) {
+			res, err := t.api.QueryDatabase(ctx, core.QueryRequest{Engine: in.Engine, Database: in.Database, SQL: in.SQL, MaxRows: in.MaxRows})
+			return nil, res, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "database_execute", Annotations: writeData(),
+		Description: "Roda um INSERT, UPDATE ou DELETE (no MySQL tambem REPLACE; WITH ... com eles no Postgres) num database do cais e devolve affected, " +
+			"quantas linhas mudaram (e as do RETURNING, no Postgres). Uma instrucao por vez, como o usuario do app, com limite de 30s. " +
+			"Estrutura (CREATE, ALTER, DROP, TRUNCATE, GRANT) e recusada. Muda dados de verdade: confira antes com database_query (mesmo WHERE) " +
+			"e nao rode UPDATE ou DELETE sem WHERE se o usuario nao pediu. O backup diario e o que desfaz um erro."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in queryArgs) (*mcp.CallToolResult, core.QueryResult, error) {
+			res, err := t.api.QueryDatabase(ctx, core.QueryRequest{Engine: in.Engine, Database: in.Database, SQL: in.SQL, MaxRows: in.MaxRows, Write: true})
+			return nil, res, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_link_database", Annotations: idempotent(),
 		Description: "Liga o app a um database da infra: o app recebe as variaveis <ENGINE>_<NOME>_USER, _PASS e _URL (URL pronta; o database tem o nome do usuario; host postgres:5432 ou mysql:3306). Vale no proximo deploy."},

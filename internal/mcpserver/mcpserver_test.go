@@ -151,7 +151,8 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any,
 	return out.String()
 }
 
-// as ferramentas sao exatamente estas: nada que apaga dados
+// as ferramentas sao exatamente estas: nada que apaga de uma vez (app,
+// banco, bucket); so o database_execute muda dados dentro de um database
 func TestFerramentasSemExclusao(t *testing.T) {
 	cs := connect(t)
 	res, err := cs.ListTools(context.Background(), nil)
@@ -164,15 +165,16 @@ func TestFerramentasSemExclusao(t *testing.T) {
 		if tool.Description == "" || tool.Annotations == nil {
 			t.Errorf("%s sem descricao ou anotacoes", tool.Name)
 		}
-		if tool.Annotations != nil && tool.Annotations.DestructiveHint != nil && *tool.Annotations.DestructiveHint {
-			t.Errorf("%s marcada como destrutiva", tool.Name)
+		destructive := tool.Annotations != nil && tool.Annotations.DestructiveHint != nil && *tool.Annotations.DestructiveHint
+		if destructive != (tool.Name == "database_execute") {
+			t.Errorf("%s: destrutiva=%v", tool.Name, destructive)
 		}
 	}
 	slices.Sort(names)
 	want := []string{
 		"app_create", "app_deploy", "app_env_get", "app_env_set", "app_guide", "app_link_bucket", "app_link_database",
 		"app_logs", "app_promote", "app_promote_check", "app_restart", "app_rollback", "app_stop", "app_unlink_bucket",
-		"app_unlink_database", "app_update", "apps_list", "bucket_create", "buckets_list", "database_create",
+		"app_unlink_database", "app_update", "apps_list", "bucket_create", "buckets_list", "database_create", "database_execute", "database_query",
 		"databases_list", "infra_logs", "infra_status", "nginx_publish", "nginx_sites", "security_check", "status",
 	}
 	if !slices.Equal(names, want) {

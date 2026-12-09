@@ -170,6 +170,10 @@ type API interface {
 	// DatabaseCredentials e o usuario, a senha e o tunel SSH de um database
 	// criado pelo cais, pra uma pessoa conectar (fora do MCP).
 	DatabaseCredentials(ctx context.Context, engine, name string) (DatabaseCredentials, error)
+	// QueryDatabase roda uma instrucao SQL de dados (SELECT; com Write,
+	// INSERT, UPDATE ou DELETE) num database do cais, como o usuario do app.
+	// Estrutura e varias instrucoes juntas sao recusadas.
+	QueryDatabase(ctx context.Context, req QueryRequest) (QueryResult, error)
 	// LinkAppDatabase liga o app a um database da infra: o deploy entrega as
 	// variaveis <ENGINE>_<NOME>_USER, _PASS e _URL.
 	LinkAppDatabase(ctx context.Context, app, engine, name string) error

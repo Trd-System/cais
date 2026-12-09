@@ -476,6 +476,10 @@ func (c *Client) Databases(ctx context.Context) ([]core.DatabaseInfo, error) {
 	return result[[]core.DatabaseInfo](c, ctx, MethodDatabases, nil)
 }
 
+func (c *Client) QueryDatabase(ctx context.Context, req core.QueryRequest) (core.QueryResult, error) {
+	return result[core.QueryResult](c, ctx, MethodDatabaseQuery, req)
+}
+
 func (c *Client) DatabaseCredentials(ctx context.Context, engine, name string) (core.DatabaseCredentials, error) {
 	return result[core.DatabaseCredentials](c, ctx, MethodDatabaseCreds, appDBParams{Engine: engine, Name: name})
 }

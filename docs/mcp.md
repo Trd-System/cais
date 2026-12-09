@@ -36,7 +36,7 @@ claude mcp add -s user cais -- cais mcp --remotes
 - `security_check` sem `vps` confere todas ao mesmo tempo.
 - Por baixo, cada chamada vai pro `ssh <destino> cais mcp` daquela VPS (aberto
   na primeira chamada e reaproveitado): nada novo abre na VPS e as regras sao
-  as dela (nada que apaga dados, seguranca so leitura).
+  as dela (nada que exclui app, banco ou bucket, seguranca so leitura).
 - O ssh do MCP nao pergunta nada: a chave no ssh-agent (ou sem senha) e a
   chave do host ja aceita. O `cais remote add` avisa quando nao entra assim.
 
@@ -56,10 +56,12 @@ As ferramentas chamam as mesmas acoes da TUI e do CLI, com as mesmas regras
 
 - ler: `status`, `security_check`, `infra_status`, `infra_logs`, `apps_list`,
   `app_logs`, `app_guide`, `app_env_get` (so os nomes),
-  `databases_list`, `buckets_list`, `app_promote_check`, `nginx_sites`;
+  `databases_list`, `buckets_list`, `app_promote_check`, `nginx_sites`,
+  `database_query` (SELECT num database);
 - agir: `app_create`, `app_update`, `app_deploy`, `app_rollback`, `app_promote`, `app_restart`, `app_stop`,
   `app_env_set` (senhas inclusive), `database_create`, `bucket_create`,
   `app_link_database`/`app_unlink_database`, `app_link_bucket`/`app_unlink_bucket`,
+  `database_execute` (INSERT, UPDATE, DELETE num database),
   `nginx_publish` (migracao atras do nginx: leva um dominio
   pro Traefik, com o site antigo guardado; veja [setup](setup.md#migrar-de-um-nginx-app-por-app)).
 
@@ -78,7 +80,26 @@ le: corrigir, Preparar VPS, fechar o SSH, reiniciar e atualizar ficam na TUI
 (Setup > Seguranca). O link de login do Tailscale nunca sai pelo MCP (quem o
 abre poe a VPS na propria tailnet).
 
-Nada que apaga dados nem o Setup: excluir app, banco ou bucket, ligar ou
+**Dados dos bancos**: `database_query` le e `database_execute` muda dados
+de um database do cais, uma instrucao por chamada:
+
+- so dados: SELECT, WITH, VALUES, TABLE e EXPLAIN (no MySQL tambem SHOW e
+  DESCRIBE) no `database_query`; INSERT, UPDATE e DELETE (no MySQL tambem
+  REPLACE) no `database_execute`. Estrutura (CREATE, ALTER, DROP, TRUNCATE,
+  GRANT), varias instrucoes juntas, `SELECT ... INTO` e os comandos do psql e
+  do mysql (`\!` e afins) sao recusados antes de chegar no banco;
+- roda como o usuario do app (so o database dele, nunca como administrador),
+  com limite de 30s; a senha vai pelo stdin, nunca na linha de comando;
+- o `database_query` roda numa transacao so de leitura e devolve no maximo
+  `max_rows` linhas (padrao 100, ate 1000; `truncated` diz que havia mais).
+  No Postgres, um cursor traz so essas linhas, sem ler a tabela toda;
+- o `database_execute` e marcado como destrutivo: o cliente de IA pede
+  confirmacao antes de cada um (a nao ser que voce libere). Desfazer um erro
+  e restaurar o backup diario;
+- o SQL nao vai pro log do cais (pode ter dado pessoal): so o tipo, o
+  database e quantas linhas.
+
+Nada mais apaga nem o Setup: excluir app, banco ou bucket, ligar ou
 desligar servico e a config da VPS ficam so na TUI e no CLI. Valores de
 variavel nunca sao devolvidos (a IA ve so os nomes): a IA pode gravar uma
 senha, mas nao ler.

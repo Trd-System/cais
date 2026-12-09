@@ -353,6 +353,7 @@ var handlers = map[string]handler{
 	MethodDatabaseCreds: call(func(a core.API, ctx context.Context, p appDBParams) (core.DatabaseCredentials, error) {
 		return a.DatabaseCredentials(ctx, p.Engine, p.Name)
 	}),
+	MethodDatabaseQuery: call(core.API.QueryDatabase),
 	MethodDatabaseDelete: do(func(a core.API, ctx context.Context, p appDBParams) error {
 		return a.DeleteDatabase(ctx, p.Engine, p.Name)
 	}),
