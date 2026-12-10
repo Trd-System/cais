@@ -185,6 +185,14 @@ type API interface {
 	// CreateBucket cria um bucket no Garage e uma chave so dele; com
 	// req.Source, copia pra ele os arquivos de um bucket de outro S3.
 	CreateBucket(ctx context.Context, req BucketRequest) (BucketInfo, error)
+	// ImportBucket copia pra um bucket do cais os arquivos de um bucket de
+	// outro S3 (os que ja estao ficam; o de mesmo nome e trocado).
+	ImportBucket(ctx context.Context, req BucketImportRequest) (BucketImport, error)
+	// BucketObjects lista uma pasta de um bucket do cais ou de outro S3.
+	BucketObjects(ctx context.Context, req BucketObjectsRequest) (BucketObjects, error)
+	// ReadBucketObject le o comeco de um arquivo de um bucket do cais ou de
+	// outro S3 (o conteudo so se for texto).
+	ReadBucketObject(ctx context.Context, req BucketReadRequest) (BucketObject, error)
 	// DeleteBucket apaga o bucket (vazio) e a chave dele; recusa se algum
 	// app ainda usa o bucket.
 	DeleteBucket(ctx context.Context, name string) error

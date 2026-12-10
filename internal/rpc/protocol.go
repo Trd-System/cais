@@ -74,6 +74,9 @@ const (
 	MethodAppDBUnlink      = "app.db.unlink"  // params: appDBParams
 	MethodBucketCreate     = "bucket.create"  // params: core.BucketRequest
 	MethodBuckets          = "bucket.list"
+	MethodBucketImport     = "bucket.import"     // params: core.BucketImportRequest
+	MethodBucketObjects    = "bucket.objects"    // params: core.BucketObjectsRequest
+	MethodBucketRead       = "bucket.read"       // params: core.BucketReadRequest
 	MethodBucketDelete     = "bucket.delete"     // params: bucketParams
 	MethodDatabaseDelete   = "db.delete"         // params: appDBParams (sem app)
 	MethodAppBucketLink    = "app.bucket.link"   // params: appBucketParams

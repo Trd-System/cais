@@ -15,6 +15,7 @@ import (
 	"github.com/trdSystemDev/cais/internal/apps"
 	"github.com/trdSystemDev/cais/internal/backup"
 	"github.com/trdSystemDev/cais/internal/bootstrap"
+	"github.com/trdSystemDev/cais/internal/buckets"
 	"github.com/trdSystemDev/cais/internal/core"
 	"github.com/trdSystemDev/cais/internal/core/coretest"
 	"github.com/trdSystemDev/cais/internal/docker"
@@ -212,6 +213,36 @@ func TestCLIComandos(t *testing.T) {
 			setup: func(f *coretest.Recorder) { f.SetOut("CreateBucket", core.BucketInfo{Name: "fotos"}) },
 			calls: []string{"CreateBucket"}},
 		{name: "bucket delete -yes", args: "bucket delete fotos -yes", calls: []string{"DeleteBucket"}},
+		{name: "bucket import", args: "bucket import fotos", stdin: "https://chave:segredo@s3.antigo.com.br/fotos\n",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("ImportBucket", core.BucketImport{Bucket: "fotos", Source: "chave@s3.antigo.com.br/fotos", Files: 3, Bytes: 2048})
+			},
+			calls: []string{"Subscribe", "ImportBucket"}, out: []string{"3 arquivos (2.0 KB) copiados de chave@s3.antigo.com.br/fotos pro bucket fotos"}},
+		{name: "bucket import sem origem", args: "bucket import fotos", code: 1, errOut: []string{"endereco de origem vazio"}, noCalls: true},
+		{name: "bucket import sem bucket", args: "bucket import", code: 1, errOut: []string{"uso: cais bucket import"}, noCalls: true},
+		{name: "bucket ls", args: "bucket ls fotos img -r -n 2",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("BucketObjects", core.BucketObjects{Bucket: "fotos", Path: "img", Truncated: true, Objects: []buckets.Object{
+					{Key: "img/a/", Dir: true}, {Key: "img/logo.png", Size: 2048, Modified: time.Date(2024, 5, 1, 10, 0, 0, 0, time.UTC)}}})
+			},
+			calls: []string{"BucketObjects"}, out: []string{"img/a/", "img/logo.png"}, errOut: []string{"ha mais"}},
+		{name: "bucket ls -source", args: "bucket ls -source img", stdin: "https://chave:segredo@s3.antigo.com.br/fotos\n",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("BucketObjects", core.BucketObjects{Bucket: "chave@s3.antigo.com.br/fotos", Path: "img"})
+			},
+			calls: []string{"BucketObjects"}, out: []string{"Nada em chave@s3.antigo.com.br/fotos/img"}},
+		{name: "bucket ls sem bucket", args: "bucket ls", code: 1, errOut: []string{"uso: cais bucket ls"}, noCalls: true},
+		{name: "bucket cat", args: "bucket cat fotos leia.txt",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("ReadBucketObject", core.BucketObject{Key: "leia.txt", Size: 100, Content: "ola mundo", Truncated: true})
+			},
+			calls: []string{"ReadBucketObject"}, out: []string{"ola mundo"}, errOut: []string{"aumente com -max"}},
+		{name: "bucket cat binario", args: "bucket cat fotos logo.png",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("ReadBucketObject", core.BucketObject{Key: "logo.png", Size: 2048, MimeType: "image/png", Binary: true})
+			},
+			calls: []string{"ReadBucketObject"}, out: []string{"logo.png nao e texto (image/png, 2.0 KB)"}},
+		{name: "bucket cat -source sem arquivo", args: "bucket cat -source", code: 1, errOut: []string{"uso: cais bucket cat"}, noCalls: true},
 		{name: "nginx list", args: "nginx list",
 			setup: func(f *coretest.Recorder) {
 				f.SetOut("NginxSites", core.NginxSites{BehindProxy: true, Sites: []core.NginxSite{

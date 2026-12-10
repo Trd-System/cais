@@ -19,17 +19,9 @@ import (
 // com o rclone, na rede do Garage e, se a origem e um container desta VPS
 // (pelo nome), nas redes dele. Devolve os arquivos e os bytes copiados.
 func (c *Core) importBucket(ctx context.Context, name string, key buckets.Key, src buckets.Source) (int64, int64, error) {
-	opts := docker.RunOptions{Image: buckets.CopyImage, Entrypoint: "sh", Networks: []string{buckets.Network}}
-	if buckets.SourceIsLocalName(src.Host) {
-		nets, ok := c.deps.ContainerNetworks(ctx, src.Host)
-		if !ok {
-			return 0, 0, fmt.Errorf("nao achei o container %s nesta VPS: use o nome de um container que esta rodando ou o endereco publico da origem", src.Host)
-		}
-		for _, n := range nets {
-			if !slices.Contains(opts.Networks, n) && n != "host" && n != "none" {
-				opts.Networks = append(opts.Networks, n)
-			}
-		}
+	opts, err := c.rcloneOptions(ctx, &src)
+	if err != nil {
+		return 0, 0, err
 	}
 
 	var files, bytes atomic.Int64
@@ -84,7 +76,7 @@ func (c *Core) importBucket(ctx context.Context, name string, key buckets.Key, s
 		_, _ = io.Copy(io.Discard, pr)
 	}()
 	stdin := strings.NewReader(src.AccessKey + "\n" + src.SecretKey + "\n" + key.ID + "\n" + key.Secret + "\n")
-	err := c.deps.RunContainer(ctx, opts, stdin, pw, buckets.CopyCommand(src, name)...)
+	err = c.deps.RunContainer(ctx, opts, stdin, pw, buckets.CopyCommand(src, name)...)
 	pw.Close()
 	<-done
 	if err != nil {
@@ -95,6 +87,25 @@ func (c *Core) importBucket(ctx context.Context, name string, key buckets.Key, s
 		return 0, 0, fmt.Errorf("copiando de %s: %s%s", src, msg, bucketSourceHint(msg))
 	}
 	return files.Load(), bytes.Load(), nil
+}
+
+// rcloneOptions e o container do rclone: na rede do Garage e, se src e um
+// container desta VPS (pelo nome), nas redes dele.
+func (c *Core) rcloneOptions(ctx context.Context, src *buckets.Source) (docker.RunOptions, error) {
+	opts := docker.RunOptions{Image: buckets.CopyImage, Entrypoint: "sh", Networks: []string{buckets.Network}}
+	if src == nil || !buckets.SourceIsLocalName(src.Host) {
+		return opts, nil
+	}
+	nets, ok := c.deps.ContainerNetworks(ctx, src.Host)
+	if !ok {
+		return opts, fmt.Errorf("nao achei o container %s nesta VPS: use o nome de um container que esta rodando ou o endereco publico da origem", src.Host)
+	}
+	for _, n := range nets {
+		if !slices.Contains(opts.Networks, n) && n != "host" && n != "none" {
+			opts.Networks = append(opts.Networks, n)
+		}
+	}
+	return opts, nil
 }
 
 // dropImportedBucket apaga o bucket de uma importacao que falhou: os

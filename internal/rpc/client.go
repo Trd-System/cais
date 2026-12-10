@@ -492,6 +492,18 @@ func (c *Client) DeleteDatabase(ctx context.Context, engine, name string) error 
 	return c.call(ctx, MethodDatabaseDelete, appDBParams{Engine: engine, Name: name}, nil)
 }
 
+func (c *Client) ImportBucket(ctx context.Context, req core.BucketImportRequest) (core.BucketImport, error) {
+	return result[core.BucketImport](c, ctx, MethodBucketImport, req)
+}
+
+func (c *Client) BucketObjects(ctx context.Context, req core.BucketObjectsRequest) (core.BucketObjects, error) {
+	return result[core.BucketObjects](c, ctx, MethodBucketObjects, req)
+}
+
+func (c *Client) ReadBucketObject(ctx context.Context, req core.BucketReadRequest) (core.BucketObject, error) {
+	return result[core.BucketObject](c, ctx, MethodBucketRead, req)
+}
+
 func (c *Client) DeleteBucket(ctx context.Context, name string) error {
 	return c.call(ctx, MethodBucketDelete, bucketParams{Name: name}, nil)
 }

@@ -72,3 +72,71 @@ func TestParseCopyLog(t *testing.T) {
 		t.Error("SourceIsLocalName")
 	}
 }
+
+func TestCleanPath(t *testing.T) {
+	for in, want := range map[string]string{"": "", "/uploads/2024/": "uploads/2024/", " a/b.txt ": "a/b.txt"} {
+		if got, err := CleanPath(in); err != nil || got != want {
+			t.Errorf("CleanPath(%q) = %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"../outro", "a/../../b", "a//b", "./a"} {
+		if _, err := CleanPath(in); err == nil {
+			t.Errorf("CleanPath(%q) aceitou", in)
+		}
+	}
+}
+
+func TestParseList(t *testing.T) {
+	out := "fotos/\t-1\t2000-01-01T00:00:00Z\nlogo.png\t2048\t2024-05-01T10:00:00Z\nleia.txt\t12\t2024-05-02T10:00:00Z\n"
+	list, truncated, err := ParseList(out, "site", 2)
+	if err != nil || !truncated || len(list) != 2 {
+		t.Fatalf("%+v %v %v", list, truncated, err)
+	}
+	if list[0].Key != "site/fotos/" || !list[0].Dir || list[0].Size != 0 || !list[0].Modified.IsZero() {
+		t.Errorf("pasta: %+v", list[0])
+	}
+	if list[1].Key != "site/logo.png" || list[1].Size != 2048 || list[1].Modified.Year() != 2024 {
+		t.Errorf("arquivo: %+v", list[1])
+	}
+	if list, truncated, err := ParseList("", "", 100); err != nil || truncated || list == nil || len(list) != 0 {
+		t.Errorf("vazio: %+v %v %v", list, truncated, err)
+	}
+}
+
+func TestParseRead(t *testing.T) {
+	out := []byte(`{"Path":"a.txt","Name":"a.txt","Size":10,"MimeType":"text/plain","ModTime":"2024-05-01T10:00:00Z","IsDir":false}` + "\nola\nmundo!")
+	st, body, truncated, err := ParseRead(out, 5)
+	if err != nil || st.Size != 10 || st.MimeType != "text/plain" || string(body) != "ola\nm" || !truncated {
+		t.Errorf("%+v %q %v %v", st, body, truncated, err)
+	}
+	if _, body, truncated, _ := ParseRead(out, 100); string(body) != "ola\nmundo!" || truncated {
+		t.Errorf("inteiro: %q %v", body, truncated)
+	}
+	if _, _, _, err := ParseRead([]byte("lixo"), 5); err == nil {
+		t.Error("aceitou saida sem stat")
+	}
+}
+
+// a chave e o segredo nunca vao na linha de comando
+func TestComandosSemSegredo(t *testing.T) {
+	src, err := ParseSource("https://chave:s3gredo@s3.antigo.com.br/fotos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{ListCommand(src.Target(), "a", true, 10), ReadCommand(src.Target(), "a/b.txt", 10)} {
+		if all := strings.Join(args, " "); strings.Contains(all, "s3gredo") || strings.Contains(all, "chave") {
+			t.Errorf("segredo na linha de comando: %s", all)
+		}
+	}
+	if args := ListCommand(GarageTarget("loja"), "fotos", false, 10); args[len(args)-2] != "loja/fotos" || args[len(args)-1] != "11" {
+		t.Errorf("args: %v", args)
+	}
+}
+
+func TestCleanLog(t *testing.T) {
+	msg := "2026/12/10 14:34:32 NOTICE: Failed to lsf: directory not found\n2026/12/10 14:34:32 NOTICE: Config file \"/config/rclone/rclone.conf\" not found - using defaults\n" +
+		"2026/12/10 14:34:32 NOTICE: Failed to lsf: directory not found\nERROR : : error listing"
+	if got := CleanLog(msg); got != "NOTICE: Failed to lsf: directory not found\nERROR : : error listing" {
+		t.Errorf("%q", got)
+	}
+}

@@ -5,7 +5,9 @@
 // banco ou bucket, ligar ou desligar servico e a config da VPS ficam so com
 // o humano, pela TUI ou pelo CLI. Dentro de um database, a IA le e muda
 // dados (database_query, database_execute), sem mexer na estrutura: o
-// backup diario cobre um erro.
+// backup diario cobre um erro. Nos buckets, le os arquivos (bucket_objects,
+// bucket_read) e traz os de outro S3 (bucket_create com source,
+// bucket_import), sem apagar nenhum.
 package mcpserver
 
 import (
@@ -37,7 +39,9 @@ Fluxo de um app novo:
    O compose mora no repositorio do app: escreva la e faca push.
 3. Banco/bucket se precisar: database_create ou bucket_create e depois
    app_link_database ou app_link_bucket (o app recebe a credencial como
-   variaveis, ex: POSTGRES_<NOME>_URL).
+   variaveis, ex: POSTGRES_<NOME>_URL). Arquivos que ja estao em outro S3
+   (o MinIO do app antigo, AWS, R2...) vem com bucket_create com source ou
+   bucket_import.
 4. app_env_set: todas as variaveis do app, senhas e chaves inclusive.
 5. app_deploy. Se o compose estiver fora do formato do cais, o deploy recusa
    antes do build e diz o motivo e a correcao: corrija no repositorio e tente
@@ -87,6 +91,19 @@ com o mesmo WHERE quantas linhas vao mudar; sem WHERE, so se o usuario
 pediu isso. O backup diario e o que desfaz um erro (restaurar fica com o
 usuario). Nas tabelas, o schema sai de information_schema (Postgres) ou
 SHOW TABLES / DESCRIBE (MySQL).
+
+Arquivos dos buckets: bucket_objects lista uma pasta e bucket_read le um
+arquivo (texto, ate 512 KiB), de um bucket do cais (bucket, de
+buckets_list) ou de outro S3 (source:
+https://chave:segredo@host:porta/bucket, ?region=... no fim se precisar;
+um container desta VPS pelo nome, ex: http://minio:9000). Pra trazer
+arquivos de outro S3: confira a origem com bucket_objects (source) e
+copie com bucket_create com source (bucket novo; se a copia falha, ele e
+apagado) ou bucket_import (bucket que ja existe: os arquivos dele ficam, o
+de mesmo nome e trocado pelo da origem; repetir copia so o que falta).
+A origem so e lida, nunca muda. Depois, bucket_objects no bucket do cais
+confere o que chegou. A chave da origem nao fica guardada no cais: passe
+de novo a cada chamada. Apagar arquivos nao e pelo MCP.
 
 Excluir app, banco ou bucket, o Setup da VPS e ligar ou desligar
 servicos (Postgres, MySQL, Garage) nao estao disponiveis aqui, de proposito:
@@ -199,7 +216,25 @@ type (
 		Name   string `json:"name" jsonschema:"nome do database"`
 	}
 	bucketArgs struct {
-		Name string `json:"name" jsonschema:"nome do bucket: 3 a 63 minusculas, numeros e -"`
+		Name   string `json:"name" jsonschema:"nome do bucket: 3 a 63 minusculas, numeros e -"`
+		Source string `json:"source,omitempty" jsonschema:"bucket de outro S3 pra copiar todos os arquivos pro bucket novo (vazio: bucket vazio): https://chave:segredo@host:porta/bucket (ou http://; regiao no fim: ?region=sa-east-1; container desta VPS pelo nome, ex: http://minio:9000/bucket)"`
+	}
+	bucketImportArgs struct {
+		Bucket string `json:"bucket" jsonschema:"bucket do cais que recebe os arquivos (veja buckets_list)"`
+		Source string `json:"source" jsonschema:"bucket de outro S3: https://chave:segredo@host:porta/bucket (ou http://; regiao no fim: ?region=sa-east-1; container desta VPS pelo nome, ex: http://minio:9000/bucket)"`
+	}
+	bucketObjectsArgs struct {
+		Bucket    string `json:"bucket,omitempty" jsonschema:"bucket do cais (veja buckets_list); ou source"`
+		Source    string `json:"source,omitempty" jsonschema:"bucket de outro S3, em vez de bucket: https://chave:segredo@host:porta/bucket (ou http://; regiao no fim: ?region=sa-east-1; container desta VPS pelo nome, ex: http://minio:9000/bucket)"`
+		Path      string `json:"path,omitempty" jsonschema:"pasta dentro do bucket, ex: uploads/2024 (vazio: a raiz)"`
+		Recursive bool   `json:"recursive,omitempty" jsonschema:"todos os arquivos abaixo da pasta (sem ele: os da pasta e as subpastas, terminadas em /)"`
+		MaxItems  int    `json:"max_items,omitempty" jsonschema:"maximo de itens devolvidos: 1 a 1000 (padrao 100)"`
+	}
+	bucketReadArgs struct {
+		Bucket   string `json:"bucket,omitempty" jsonschema:"bucket do cais (veja buckets_list); ou source"`
+		Source   string `json:"source,omitempty" jsonschema:"bucket de outro S3, em vez de bucket: https://chave:segredo@host:porta/bucket (ou http://; regiao no fim: ?region=sa-east-1; container desta VPS pelo nome, ex: http://minio:9000/bucket)"`
+		Key      string `json:"key" jsonschema:"caminho do arquivo dentro do bucket, como sai em bucket_objects"`
+		MaxBytes int64  `json:"max_bytes,omitempty" jsonschema:"maximo lido do comeco do arquivo: 1 a 524288 (padrao 65536)"`
 	}
 	nginxArgs struct {
 		Domain string `json:"domain" jsonschema:"o dominio, ex: app.exemplo.com.br (os dos apps estao em nginx_sites)"`
@@ -519,10 +554,35 @@ func (t tools) registerData(s *mcp.Server) {
 			return text(fmt.Sprintf("%s desligado de %s/%s (o database fica).", in.App, in.Engine, in.Name)), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "bucket_create", Annotations: action(),
-		Description: "Cria um bucket privado no Garage e uma chave so dele. A chave fica no cais; o app recebe ao ligar com app_link_bucket."},
+		Description: "Cria um bucket privado no Garage e uma chave so dele. A chave fica no cais; o app recebe ao ligar com app_link_bucket. " +
+			"Com source, copia pra ele todos os arquivos de um bucket de outro S3 (a origem so e lida) e devolve imported_files e imported_bytes; " +
+			"se a copia falha, o bucket novo e apagado e o nome fica livre pra tentar de novo. Uma copia grande pode levar minutos."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketArgs) (*mcp.CallToolResult, core.BucketInfo, error) {
-			info, err := t.api.CreateBucket(ctx, core.BucketRequest{Name: in.Name})
+			info, err := t.api.CreateBucket(ctx, core.BucketRequest{Name: in.Name, Source: in.Source})
 			return nil, info, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "bucket_import", Annotations: writeData(),
+		Description: "Copia pra um bucket do cais que ja existe os arquivos de um bucket de outro S3 (a origem so e lida). Os arquivos do bucket ficam; " +
+			"um com o mesmo caminho e trocado pelo da origem (quando muda). Devolve files e bytes copiados. Se falha no meio, o que veio fica: " +
+			"repetir copia so o que falta. Uma copia grande pode levar minutos. Pra um bucket novo, bucket_create com source."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketImportArgs) (*mcp.CallToolResult, core.BucketImport, error) {
+			res, err := t.api.ImportBucket(ctx, core.BucketImportRequest{Bucket: in.Bucket, Source: in.Source})
+			return nil, res, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "bucket_objects", Annotations: readOnly(),
+		Description: "Lista uma pasta de um bucket do cais (bucket) ou de outro S3 (source): key (caminho completo), size, modified; pastas com dir e / no fim. " +
+			"Com recursive, todos os arquivos abaixo da pasta. Volta no maximo max_items; truncated diz que havia mais (entre numa pasta com path). " +
+			"Use pra conferir a origem antes de importar e o bucket do cais depois."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketObjectsArgs) (*mcp.CallToolResult, core.BucketObjects, error) {
+			res, err := t.api.BucketObjects(ctx, core.BucketObjectsRequest{Bucket: in.Bucket, Source: in.Source, Path: in.Path, Recursive: in.Recursive, MaxItems: in.MaxItems})
+			return nil, res, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "bucket_read", Annotations: readOnly(),
+		Description: "Le o comeco de um arquivo de um bucket do cais (bucket) ou de outro S3 (source): size, mime_type, modified e content (texto UTF-8, ate max_bytes; " +
+			"truncated diz que o arquivo e maior). Arquivo que nao e texto (imagem, PDF) volta com binary e sem content."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketReadArgs) (*mcp.CallToolResult, core.BucketObject, error) {
+			res, err := t.api.ReadBucketObject(ctx, core.BucketReadRequest{Bucket: in.Bucket, Source: in.Source, Key: in.Key, MaxBytes: in.MaxBytes})
+			return nil, res, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "app_link_bucket", Annotations: idempotent(),
 		Description: "Liga o app a um bucket: o app recebe as variaveis S3_<BUCKET>_ACCESS_KEY, _SECRET_KEY e _ENDPOINT (- vira _; endpoint http://garage:3900, regiao garage, path-style, rede garage_network). Vale no proximo deploy."},

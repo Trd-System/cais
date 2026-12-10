@@ -151,6 +151,7 @@ bucket, ou pelo CLI:
 
 ```sh
 cais bucket create sinalronda -import   # pede o endereco, sem eco
+cais bucket import sinalronda           # pra um bucket que ja existe
 ```
 
 ```
@@ -171,10 +172,32 @@ http://minioadmin:segredo@meu-minio-1:9000/fotos?region=sa-east-1
   e o nome fica livre pra tentar de novo.
 - A chave e o segredo da origem vao pro rclone pelo stdin: nao aparecem no
   `ps`, no log nem no estado. Segredo com `@ : /` pode ir como esta.
-- Importar nao e oferecido pelo MCP (o endereco tem o segredo da origem).
+- `cais bucket import` copia pra um bucket que ja existe: os arquivos dele
+  ficam e o de mesmo caminho e trocado pelo da origem. Se falha no meio, o
+  que veio fica (o bucket nao e apagado) e rodar de novo copia so o que
+  falta.
+- Pelo MCP, a IA importa com `bucket_create` (argumento `source`) e
+  `bucket_import`; o endereco vai na chamada e nao fica guardado no cais.
 - O que nao vem junto: politica de acesso do bucket (o Garage nao tem leitura
   anonima) e CORS. Se o navegador envia direto pro bucket (URL assinada de
   PUT), configure o CORS com a chave do bucket, que e dona dele.
+
+### Ver os arquivos
+
+Pra conferir a origem antes de importar, ou o bucket depois:
+
+```sh
+cais bucket ls portal-fotos                     # a raiz: arquivos e pastas
+cais bucket ls portal-fotos uploads/2024 -r     # tudo abaixo da pasta
+cais bucket cat portal-fotos config/site.json   # um arquivo de texto
+cais bucket ls -source                          # a origem (pede o endereco, sem eco)
+cais bucket cat -source leia-me.txt
+```
+
+O `ls` mostra ate 100 itens (`-n`, ate 1000) e o `cat` ate 64 KiB de texto
+(`-max`, ate 512 KiB); arquivo que nao e texto mostra so o tipo e o tamanho.
+Pelo MCP: `bucket_objects` e `bucket_read`. Apagar arquivo e com o app ou um
+cliente S3.
 
 Os bancos nunca entram na `proxy_network`.
 

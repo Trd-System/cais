@@ -368,7 +368,10 @@ var handlers = map[string]handler{
 	MethodNginxPublish: call(func(a core.API, ctx context.Context, p nginxParams) (core.NginxPublish, error) {
 		return a.PublishNginx(ctx, p.Domain)
 	}),
-	MethodBucketCreate: call(core.API.CreateBucket),
+	MethodBucketCreate:  call(core.API.CreateBucket),
+	MethodBucketImport:  call(core.API.ImportBucket),
+	MethodBucketObjects: call(core.API.BucketObjects),
+	MethodBucketRead:    call(core.API.ReadBucketObject),
 	MethodBucketDelete: do(func(a core.API, ctx context.Context, p bucketParams) error {
 		return a.DeleteBucket(ctx, p.Name)
 	}),

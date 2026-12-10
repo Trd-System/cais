@@ -57,9 +57,10 @@ Confere Docker e Docker Compose (instalados, versao, daemon no ar).`},
 		{name: "mcp", usage: "mcp [--socket] [--remotes]", short: "servidor MCP pelo stdin/stdout (pra IA, via ssh)", long: `
 Expoe o cais como ferramentas MCP: ler o estado, logs e a ajuda do compose;
 criar e atualizar app, deploy, restart, stop, variaveis (so os nomes voltam,
-nunca os valores), criar e ligar banco e bucket. Nada que apaga dados nem o
-Setup: excluir app, banco ou bucket, ligar ou desligar servico e a config da
-VPS ficam so na TUI e no CLI.
+nunca os valores), criar e ligar banco e bucket, ler e mudar dados dos
+bancos, ler os arquivos dos buckets e importar os de outro S3. Nada que
+apaga de uma vez nem o Setup: excluir app, banco ou bucket, ligar ou
+desligar servico e a config da VPS ficam so na TUI e no CLI.
 
 Roda na VPS e conversa pelo stdin/stdout; o cliente MCP no seu computador
 chama pelo ssh (a autenticacao e a sua chave SSH, sem porta nova).
@@ -442,6 +443,45 @@ Exemplos:
   cais bucket create sinalronda -import
   cais app bucket portal portal-fotos     # liga ao app`},
 		{name: "bucket list", usage: "bucket list", short: "buckets criados pelo cais: variaveis, espaco e app"},
+		{name: "bucket import", usage: "bucket import <bucket>", short: "copia pro bucket os arquivos de um bucket de outro S3", long: `
+Copia pra um bucket do cais que ja existe todos os arquivos de um bucket de
+outro S3 (pede o endereco sem eco, como no create -import:
+https://chave:segredo@host:porta/bucket, com ?region=... se precisar). A
+origem so e lida. Os arquivos do bucket ficam; um com o mesmo caminho e
+trocado pelo da origem (quando muda). Se a copia falha no meio, o que veio
+fica: rodar de novo copia so o que falta.
+
+Exemplos:
+  cais bucket import portal-fotos
+  echo "$ORIGEM" | cais bucket import portal-fotos   # endereco pelo stdin`},
+		{name: "bucket ls", usage: "bucket ls <bucket> [pasta] [-r] [-n N] [-source]", short: "arquivos de uma pasta do bucket (do cais ou de outro S3)", long: `
+Lista uma pasta do bucket: tamanho, data e caminho de cada arquivo, e as
+subpastas (terminadas em /). Com -source, le um bucket de outro S3 (pede o
+endereco sem eco) e o primeiro argumento ja e a pasta: serve pra conferir a
+origem antes do import.
+
+Flags:
+  -r        todos os arquivos abaixo da pasta
+  -n N      maximo de itens (padrao 100, ate 1000)
+  -source   bucket de outro S3, em vez de um do cais
+
+Exemplos:
+  cais bucket ls portal-fotos
+  cais bucket ls portal-fotos uploads/2024 -r
+  cais bucket ls -source uploads`},
+		{name: "bucket cat", usage: "bucket cat <bucket> <arquivo> [-max N] [-source]", short: "um arquivo de texto do bucket (do cais ou de outro S3)", long: `
+Mostra o comeco de um arquivo de texto (UTF-8) do bucket: ate 64 KiB, ou
+-max (ate 512 KiB). Arquivo que nao e texto (imagem, PDF) mostra so o tipo e
+o tamanho. Com -source, le de outro S3 (pede o endereco sem eco) e o unico
+argumento e o arquivo.
+
+Flags:
+  -max N    maximo lido, em bytes (padrao 65536, ate 524288)
+  -source   bucket de outro S3, em vez de um do cais
+
+Exemplos:
+  cais bucket cat portal-fotos config/site.json
+  cais bucket cat -source leia-me.txt`},
 		{name: "bucket delete", usage: "bucket delete <nome> [-yes]", short: "apaga o bucket (vazio) e a chave (nao pode estar ligado a app)", long: `
 O Garage so apaga bucket vazio. Recusa se algum app ainda usa o bucket:
 desligue antes com "cais app bucket <app> off <nome>". Pede o nome digitado

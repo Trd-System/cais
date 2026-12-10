@@ -57,9 +57,11 @@ As ferramentas chamam as mesmas acoes da TUI e do CLI, com as mesmas regras
 - ler: `status`, `security_check`, `infra_status`, `infra_logs`, `apps_list`,
   `app_logs`, `app_guide`, `app_env_get` (so os nomes),
   `databases_list`, `buckets_list`, `app_promote_check`, `nginx_sites`,
-  `database_query` (SELECT num database);
+  `database_query` (SELECT num database), `bucket_objects` e `bucket_read`
+  (arquivos de um bucket do cais ou de outro S3);
 - agir: `app_create`, `app_update`, `app_deploy`, `app_rollback`, `app_promote`, `app_restart`, `app_stop`,
-  `app_env_set` (senhas inclusive), `database_create`, `bucket_create`,
+  `app_env_set` (senhas inclusive), `database_create`, `bucket_create`
+  (vazio ou copiado de outro S3), `bucket_import` (copia de outro S3 pra um bucket que ja existe),
   `app_link_database`/`app_unlink_database`, `app_link_bucket`/`app_unlink_bucket`,
   `database_execute` (INSERT, UPDATE, DELETE num database),
   `nginx_publish` (migracao atras do nginx: leva um dominio
@@ -98,6 +100,27 @@ de um database do cais, uma instrucao por chamada:
   e restaurar o backup diario;
 - o SQL nao vai pro log do cais (pode ter dado pessoal): so o tipo, o
   database e quantas linhas.
+
+**Arquivos dos buckets**: a IA consulta os arquivos e traz os de outro S3
+(o MinIO do app antigo, AWS, R2...) sozinha:
+
+- `bucket_objects` lista uma pasta (`path`; com `recursive`, tudo abaixo
+  dela), no maximo `max_items` itens (padrao 100, ate 1000; `truncated`
+  diz que havia mais), e `bucket_read` le o comeco de um arquivo (texto
+  UTF-8, padrao 64 KiB, ate 512 KiB; imagem e PDF voltam so com `binary`,
+  tamanho e tipo). Os dois leem um bucket do cais (`bucket`) ou de outro S3
+  (`source`, o mesmo endereco da importacao):
+  `https://chave:segredo@host:porta/bucket`, com `?region=...` no fim se
+  precisar; um container desta VPS pelo nome (`http://minio:9000/bucket`),
+  e a leitura entra nas redes dele;
+- `bucket_create` com `source` cria o bucket e copia todos os arquivos (se a
+  copia falha, o bucket novo e apagado); `bucket_import` copia pra um bucket
+  que ja existe: os arquivos dele ficam e o de mesmo caminho e trocado pelo
+  da origem (por isso e marcado como destrutivo). Se falha no meio, repetir
+  copia so o que falta. O andamento aparece no `status` (`import`);
+- a origem so e lida, nunca muda, e a chave dela nao fica no cais (vai pelo
+  stdin pro rclone, nunca pro log nem pra linha de comando); os nomes dos
+  arquivos tambem nao vao pro log. Apagar arquivo nao existe no MCP.
 
 Nada mais apaga nem o Setup: excluir app, banco ou bucket, ligar ou
 desligar servico e a config da VPS ficam so na TUI e no CLI. Valores de

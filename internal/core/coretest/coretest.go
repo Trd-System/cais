@@ -249,6 +249,15 @@ func (f *Recorder) DeleteDatabase(_ context.Context, engine, name string) error 
 func (f *Recorder) CreateBucket(_ context.Context, req core.BucketRequest) (core.BucketInfo, error) {
 	return ret[core.BucketInfo](f, "CreateBucket", req)
 }
+func (f *Recorder) ImportBucket(_ context.Context, req core.BucketImportRequest) (core.BucketImport, error) {
+	return ret[core.BucketImport](f, "ImportBucket", req)
+}
+func (f *Recorder) BucketObjects(_ context.Context, req core.BucketObjectsRequest) (core.BucketObjects, error) {
+	return ret[core.BucketObjects](f, "BucketObjects", req)
+}
+func (f *Recorder) ReadBucketObject(_ context.Context, req core.BucketReadRequest) (core.BucketObject, error) {
+	return ret[core.BucketObject](f, "ReadBucketObject", req)
+}
 func (f *Recorder) DeleteBucket(_ context.Context, name string) error {
 	return only(f, "DeleteBucket", name)
 }

@@ -68,6 +68,11 @@ Buckets (no Garage da infra):
   cais bucket create <nome> [-import]
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
+  cais bucket import <bucket>        copia pro bucket os arquivos de um bucket de outro S3
+  cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
+                                     arquivos de uma pasta do bucket (do cais ou de outro S3)
+  cais bucket cat <bucket> <arquivo> [-max N] [-source]
+                                     um arquivo de texto do bucket (do cais ou de outro S3)
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
 Nginx da VPS (migracao, com o proxy do cais atras dele):
@@ -201,6 +206,11 @@ Buckets (no Garage da infra):
   cais bucket create <nome> [-import]
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
+  cais bucket import <bucket>        copia pro bucket os arquivos de um bucket de outro S3
+  cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
+                                     arquivos de uma pasta do bucket (do cais ou de outro S3)
+  cais bucket cat <bucket> <arquivo> [-max N] [-source]
+                                     um arquivo de texto do bucket (do cais ou de outro S3)
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
 Nginx da VPS (migracao, com o proxy do cais atras dele):
@@ -315,9 +325,10 @@ Servidor MCP pelo stdin/stdout (pra IA, via ssh).
 
 Expoe o cais como ferramentas MCP: ler o estado, logs e a ajuda do compose;
 criar e atualizar app, deploy, restart, stop, variaveis (so os nomes voltam,
-nunca os valores), criar e ligar banco e bucket. Nada que apaga dados nem o
-Setup: excluir app, banco ou bucket, ligar ou desligar servico e a config da
-VPS ficam so na TUI e no CLI.
+nunca os valores), criar e ligar banco e bucket, ler e mudar dados dos
+bancos, ler os arquivos dos buckets e importar os de outro S3. Nada que
+apaga de uma vez nem o Setup: excluir app, banco ou bucket, ligar ou
+desligar servico e a config da VPS ficam so na TUI e no CLI.
 
 Roda na VPS e conversa pelo stdin/stdout; o cliente MCP no seu computador
 chama pelo ssh (a autenticacao e a sua chave SSH, sem porta nova).
@@ -930,6 +941,11 @@ Buckets (no Garage da infra):
   cais bucket create <nome> [-import]
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
+  cais bucket import <bucket>        copia pro bucket os arquivos de um bucket de outro S3
+  cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
+                                     arquivos de uma pasta do bucket (do cais ou de outro S3)
+  cais bucket cat <bucket> <arquivo> [-max N] [-source]
+                                     um arquivo de texto do bucket (do cais ou de outro S3)
   cais bucket delete <nome> [-yes]   apaga o bucket (vazio) e a chave (nao pode estar ligado a app)
 
 Detalhes: cais bucket <comando> -h.
@@ -966,6 +982,66 @@ O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando 
 Uso: cais bucket list
 
 Buckets criados pelo cais: variaveis, espaco e app.
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais bucket import -h
+Uso: cais bucket import <bucket>
+
+Copia pro bucket os arquivos de um bucket de outro S3.
+
+Copia pra um bucket do cais que ja existe todos os arquivos de um bucket de
+outro S3 (pede o endereco sem eco, como no create -import:
+https://chave:segredo@host:porta/bucket, com ?region=... se precisar). A
+origem so e lida. Os arquivos do bucket ficam; um com o mesmo caminho e
+trocado pelo da origem (quando muda). Se a copia falha no meio, o que veio
+fica: rodar de novo copia so o que falta.
+
+Exemplos:
+  cais bucket import portal-fotos
+  echo "$ORIGEM" | cais bucket import portal-fotos   # endereco pelo stdin
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais bucket ls -h
+Uso: cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
+
+Arquivos de uma pasta do bucket (do cais ou de outro S3).
+
+Lista uma pasta do bucket: tamanho, data e caminho de cada arquivo, e as
+subpastas (terminadas em /). Com -source, le um bucket de outro S3 (pede o
+endereco sem eco) e o primeiro argumento ja e a pasta: serve pra conferir a
+origem antes do import.
+
+Flags:
+  -r        todos os arquivos abaixo da pasta
+  -n N      maximo de itens (padrao 100, ate 1000)
+  -source   bucket de outro S3, em vez de um do cais
+
+Exemplos:
+  cais bucket ls portal-fotos
+  cais bucket ls portal-fotos uploads/2024 -r
+  cais bucket ls -source uploads
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais bucket cat -h
+Uso: cais bucket cat <bucket> <arquivo> [-max N] [-source]
+
+Um arquivo de texto do bucket (do cais ou de outro S3).
+
+Mostra o comeco de um arquivo de texto (UTF-8) do bucket: ate 64 KiB, ou
+-max (ate 512 KiB). Arquivo que nao e texto (imagem, PDF) mostra so o tipo e
+o tamanho. Com -source, le de outro S3 (pede o endereco sem eco) e o unico
+argumento e o arquivo.
+
+Flags:
+  -max N    maximo lido, em bytes (padrao 65536, ate 524288)
+  -source   bucket de outro S3, em vez de um do cais
+
+Exemplos:
+  cais bucket cat portal-fotos config/site.json
+  cais bucket cat -source leia-me.txt
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 
