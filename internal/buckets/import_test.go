@@ -45,7 +45,7 @@ func TestCopyCommandSemSegredo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := strings.Join(append(CopyCommand(s, "fotos-novo"), CleanCommand("fotos-novo")...), " ")
+	args := strings.Join(append(CopyCommand(s.Target(), GarageTarget("fotos-novo")), CleanCommand("fotos-novo")...), " ")
 	if strings.Contains(args, "segredo-da-origem") || strings.Contains(args, "chave") {
 		t.Errorf("chave ou segredo na linha de comando: %s", args)
 	}
@@ -138,5 +138,22 @@ func TestCleanLog(t *testing.T) {
 		"2026/12/10 14:34:32 NOTICE: Failed to lsf: directory not found\nERROR : : error listing"
 	if got := CleanLog(msg); got != "NOTICE: Failed to lsf: directory not found\nERROR : : error listing" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestProvedor(t *testing.T) {
+	for endpoint, want := range map[string]string{
+		"https://abc123.r2.cloudflarestorage.com":        "Cloudflare",
+		"https://abc123.eu.r2.cloudflarestorage.com:443": "Cloudflare",
+		"https://s3.sa-east-1.amazonaws.com":             "Other",
+		"http://garage:3900":                             "Other",
+		"https://r2.cloudflarestorage.com.exemplo.com":   "Other",
+	} {
+		if got := (Target{Endpoint: endpoint}).provider(); got != want {
+			t.Errorf("%s: %s", endpoint, got)
+		}
+	}
+	if _, err := ParseDestination("https://abc.r2.cloudflarestorage.com/x"); err == nil || !strings.Contains(err.Error(), "de destino") {
+		t.Errorf("erro: %v", err)
 	}
 }

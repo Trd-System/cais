@@ -33,6 +33,26 @@ type BucketImport struct {
 	Bytes  int64  `json:"bytes"`
 }
 
+// BucketExportRequest pede a copia dos arquivos de um bucket do cais pra
+// um bucket de outro S3 (ex: o R2).
+type BucketExportRequest struct {
+	// Bucket e o bucket do cais de onde os arquivos saem.
+	Bucket string `json:"bucket"`
+	// Destination e o bucket de destino, ja criado
+	// (https://chave:segredo@host:porta/bucket?region=...). Tem o segredo:
+	// nunca vai pra log nem pro estado.
+	Destination string `json:"destination"`
+}
+
+// BucketExport e o resultado de uma exportacao: o destino sem o segredo e
+// o que foi copiado.
+type BucketExport struct {
+	Bucket      string `json:"bucket"`
+	Destination string `json:"destination"`
+	Files       int64  `json:"files"`
+	Bytes       int64  `json:"bytes"`
+}
+
 // BucketObjectsRequest pede os arquivos de uma pasta de um bucket do cais
 // (Bucket) ou de outro S3 (Source, como na importacao).
 type BucketObjectsRequest struct {
@@ -126,6 +146,47 @@ func (c *Core) ImportBucket(ctx context.Context, req BucketImportRequest) (Bucke
 	}
 	l.Info("importacao concluida", "arquivos", files, "bytes", n)
 	return BucketImport{Bucket: name, Source: src.String(), Files: files, Bytes: n}, nil
+}
+
+// ExportBucket copia os arquivos do bucket do cais pro destino. O bucket do
+// cais so e lido. No destino, nada e apagado; um arquivo com o mesmo
+// caminho e trocado (quando muda). Se a copia falha no meio, o que ja foi
+// fica: repetir copia so o que falta.
+func (c *Core) ExportBucket(ctx context.Context, req BucketExportRequest) (BucketExport, error) {
+	name := strings.TrimSpace(req.Bucket)
+	if err := buckets.CheckName(name); err != nil {
+		return BucketExport{}, err
+	}
+	if strings.TrimSpace(req.Destination) == "" {
+		return BucketExport{}, errors.New("falta o destino: https://chave:segredo@host:porta/bucket")
+	}
+	dst, err := buckets.ParseDestination(req.Destination)
+	if err != nil {
+		return BucketExport{}, err
+	}
+	if dst.Endpoint == buckets.Endpoint {
+		return BucketExport{}, errors.New("o destino e o proprio Garage do cais: pra copiar entre buckets do cais, use o import no bucket de destino")
+	}
+	if err := c.garageOn(); err != nil {
+		return BucketExport{}, err
+	}
+	id, secret, err := c.bucketCredentials(name)
+	if err != nil {
+		return BucketExport{}, err
+	}
+	if !c.infra.TryLock() {
+		return BucketExport{}, ErrBusy
+	}
+	defer c.infra.Unlock()
+	l := c.deps.Logger.With("acao", "exportacao-bucket", "bucket", name, "destino", dst.String())
+	l.Info("exportando arquivos")
+	files, n, err := c.copyBucket(ctx, name, buckets.Key{ID: id, Secret: secret}, dst, true)
+	if err != nil {
+		l.Warn("exportacao falhou", "erro", err)
+		return BucketExport{}, err
+	}
+	l.Info("exportacao concluida", "arquivos", files, "bytes", n)
+	return BucketExport{Bucket: name, Destination: dst.String(), Files: files, Bytes: n}, nil
 }
 
 // BucketObjects lista uma pasta do bucket.

@@ -21,6 +21,28 @@ type Target struct {
 	Bucket   string
 }
 
+// provider e o provedor S3 pro rclone: Cloudflare no R2 (o rclone ajusta o
+// que o R2 nao aceita), Other nos demais (Garage, MinIO, AWS...).
+func (t Target) provider() string {
+	if strings.HasSuffix(strings.ToLower(strings.TrimSuffix(hostOf(t.Endpoint), ".")), ".r2.cloudflarestorage.com") {
+		return "Cloudflare"
+	}
+	return "Other"
+}
+
+// hostOf e o host de um endpoint http(s)://host:porta.
+func hostOf(endpoint string) string {
+	h := endpoint
+	if _, rest, ok := strings.Cut(h, "://"); ok {
+		h = rest
+	}
+	h, _, _ = strings.Cut(h, "/")
+	if i := strings.LastIndex(h, ":"); i >= 0 && !strings.Contains(h[i:], "]") {
+		h = h[:i]
+	}
+	return h
+}
+
 // GarageTarget e um bucket do Garage, pela rede Network.
 func GarageTarget(bucket string) Target {
 	return Target{Endpoint: Endpoint, Region: Region, Bucket: bucket}
@@ -31,10 +53,11 @@ func (s Source) Target() Target {
 	return Target{Endpoint: s.Endpoint, Region: s.Region, Bucket: s.Bucket}
 }
 
-// remoteEnv configura o remote r do rclone: $1 e o endpoint, $2 a regiao;
+// remoteEnv configura o remote r do rclone: $1 e o endpoint, $2 a regiao,
+// $P o provedor (o comando poe P=... antes, ver withProvider);
 // a chave e o segredo vem do stdin (na linha de comando apareceriam no ps).
 const remoteEnv = `IFS= read -r a; IFS= read -r b
-export RCLONE_CONFIG_R_TYPE=s3 RCLONE_CONFIG_R_PROVIDER=Other RCLONE_CONFIG_R_ENDPOINT="$1" RCLONE_CONFIG_R_REGION="$2"
+export RCLONE_CONFIG_R_TYPE=s3 RCLONE_CONFIG_R_PROVIDER="$P" RCLONE_CONFIG_R_ENDPOINT="$1" RCLONE_CONFIG_R_REGION="$2"
 export RCLONE_CONFIG_R_ACCESS_KEY_ID="$a" RCLONE_CONFIG_R_SECRET_ACCESS_KEY="$b" RCLONE_CONFIG=/dev/null
 `
 
@@ -70,12 +93,16 @@ func ListCommand(t Target, dir string, recursive bool, limit int) []string {
 	}
 	// o head fecha o pipe no limite e o rclone morre com ele: o erro do
 	// rclone so vale se a lista nao chegou no limite
-	return []string{"-c", remoteEnv + `{ rclone lsf "r:$3"` + flags + ` --format pst --separator '	' --time-format RFC3339 --s3-force-path-style --s3-no-check-bucket; echo $? >/tmp/rc; } | head -n "$4" >/tmp/out
+	return []string{"-c", withProvider(t) + remoteEnv + `{ rclone lsf "r:$3"` + flags + ` --format pst --separator '	' --time-format RFC3339 --s3-force-path-style --s3-no-check-bucket; echo $? >/tmp/rc; } | head -n "$4" >/tmp/out
 cat /tmp/out
 rc=$(cat /tmp/rc 2>/dev/null || echo 1)
 if [ "$rc" != 0 ] && [ "$(wc -l </tmp/out)" -lt "$4" ]; then exit "$rc"; fi`,
 		"sh", t.Endpoint, t.Region, joinPath(t.Bucket, dir), strconv.Itoa(limit + 1)}
 }
+
+// withProvider define $P pro remoteEnv (provider e um valor fixo, nunca o
+// que o usuario digitou).
+func withProvider(t Target) string { return "P=" + t.provider() + "\n" }
 
 func joinPath(bucket, p string) string {
 	if p == "" {
@@ -118,7 +145,7 @@ func ParseList(out, dir string, limit int) ([]Object, bool, error) {
 // recusada (o rclone cat juntaria todos os arquivos dela). Stdin: a chave e
 // o segredo.
 func ReadCommand(t Target, key string, max int64) []string {
-	return []string{"-c", remoteEnv + `st=$(rclone lsjson --stat "r:$3" --s3-force-path-style --s3-no-check-bucket) || exit $?
+	return []string{"-c", withProvider(t) + remoteEnv + `st=$(rclone lsjson --stat "r:$3" --s3-force-path-style --s3-no-check-bucket) || exit $?
 case "$st" in *'"IsDir":true'*|*'"IsDir": true'*)
   # no S3 a pasta nao existe de verdade: o que nao existe tambem vem como pasta
   if [ -n "$(rclone lsf "r:$3" --s3-force-path-style --s3-no-check-bucket 2>/dev/null | head -n 1)" ]; then echo "$4 e uma pasta, nao um arquivo" >&2

@@ -496,6 +496,10 @@ func (c *Client) ImportBucket(ctx context.Context, req core.BucketImportRequest)
 	return result[core.BucketImport](c, ctx, MethodBucketImport, req)
 }
 
+func (c *Client) ExportBucket(ctx context.Context, req core.BucketExportRequest) (core.BucketExport, error) {
+	return result[core.BucketExport](c, ctx, MethodBucketExport, req)
+}
+
 func (c *Client) BucketObjects(ctx context.Context, req core.BucketObjectsRequest) (core.BucketObjects, error) {
 	return result[core.BucketObjects](c, ctx, MethodBucketObjects, req)
 }

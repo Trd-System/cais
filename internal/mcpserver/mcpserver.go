@@ -6,8 +6,8 @@
 // o humano, pela TUI ou pelo CLI. Dentro de um database, a IA le e muda
 // dados (database_query, database_execute), sem mexer na estrutura: o
 // backup diario cobre um erro. Nos buckets, le os arquivos (bucket_objects,
-// bucket_read) e traz os de outro S3 (bucket_create com source,
-// bucket_import), sem apagar nenhum.
+// bucket_read), traz os de outro S3 (bucket_create com source,
+// bucket_import) e leva pra outro S3 (bucket_export), sem apagar nenhum.
 package mcpserver
 
 import (
@@ -102,8 +102,13 @@ copie com bucket_create com source (bucket novo; se a copia falha, ele e
 apagado) ou bucket_import (bucket que ja existe: os arquivos dele ficam, o
 de mesmo nome e trocado pelo da origem; repetir copia so o que falta).
 A origem so e lida, nunca muda. Depois, bucket_objects no bucket do cais
-confere o que chegou. A chave da origem nao fica guardada no cais: passe
-de novo a cada chamada. Apagar arquivos nao e pelo MCP.
+confere o que chegou. O caminho inverso (levar os arquivos de um bucket do
+cais pra outro S3, ex: o Cloudflare R2) e bucket_export, com destination no
+mesmo formato (R2: https://chave:segredo@<account_id>.r2.cloudflarestorage.com/<bucket>?region=auto;
+o bucket de destino ja tem que existir). Confira com bucket_objects
+(source = o destino) e compare files e bytes com o size do buckets_list.
+A chave de outro S3 nao fica guardada no cais: passe de novo a cada
+chamada. Apagar arquivos nao e pelo MCP.
 
 Excluir app, banco ou bucket, o Setup da VPS e ligar ou desligar
 servicos (Postgres, MySQL, Garage) nao estao disponiveis aqui, de proposito:
@@ -141,6 +146,12 @@ func action() *mcp.ToolAnnotations {
 // entao o cliente pede confirmacao.
 func writeData() *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no}
+}
+
+// writeOutside e a escrita fora da VPS (outro S3): pode trocar arquivos
+// la, entao o cliente pede confirmacao.
+func writeOutside() *mcp.ToolAnnotations {
+	return &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &yes}
 }
 
 func text(s string) *mcp.CallToolResult {
@@ -222,6 +233,10 @@ type (
 	bucketImportArgs struct {
 		Bucket string `json:"bucket" jsonschema:"bucket do cais que recebe os arquivos (veja buckets_list)"`
 		Source string `json:"source" jsonschema:"bucket de outro S3: https://chave:segredo@host:porta/bucket (ou http://; regiao no fim: ?region=sa-east-1; container desta VPS pelo nome, ex: http://minio:9000/bucket)"`
+	}
+	bucketExportArgs struct {
+		Bucket      string `json:"bucket" jsonschema:"bucket do cais de onde os arquivos saem (veja buckets_list)"`
+		Destination string `json:"destination" jsonschema:"bucket de outro S3 que recebe os arquivos, ja criado: https://chave:segredo@host:porta/bucket (ou http://; regiao no fim: ?region=auto no R2, ?region=sa-east-1 na AWS; container desta VPS pelo nome, ex: http://minio:9000/bucket)"`
 	}
 	bucketObjectsArgs struct {
 		Bucket    string `json:"bucket,omitempty" jsonschema:"bucket do cais (veja buckets_list); ou source"`
@@ -567,6 +582,15 @@ func (t tools) registerData(s *mcp.Server) {
 			"repetir copia so o que falta. Uma copia grande pode levar minutos. Pra um bucket novo, bucket_create com source."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketImportArgs) (*mcp.CallToolResult, core.BucketImport, error) {
 			res, err := t.api.ImportBucket(ctx, core.BucketImportRequest{Bucket: in.Bucket, Source: in.Source})
+			return nil, res, err
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "bucket_export", Annotations: writeOutside(),
+		Description: "Copia os arquivos de um bucket do cais pra um bucket de outro S3 (ex: Cloudflare R2, AWS, MinIO), o inverso do bucket_import. O bucket do cais so e lido. " +
+			"No destino nada e apagado; um arquivo com o mesmo caminho e trocado (quando muda) e o igual e pulado. Devolve files e bytes copiados. Se falha no meio, o que foi fica: " +
+			"repetir copia so o que falta. O bucket de destino ja tem que existir (crie no painel do provedor). No R2, o rclone usa o provedor Cloudflare (path-style, regiao auto, multipart nos grandes). " +
+			"Uma copia grande pode levar minutos."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in bucketExportArgs) (*mcp.CallToolResult, core.BucketExport, error) {
+			res, err := t.api.ExportBucket(ctx, core.BucketExportRequest{Bucket: in.Bucket, Destination: in.Destination})
 			return nil, res, err
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "bucket_objects", Annotations: readOnly(),

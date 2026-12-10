@@ -62,6 +62,7 @@ As ferramentas chamam as mesmas acoes da TUI e do CLI, com as mesmas regras
 - agir: `app_create`, `app_update`, `app_deploy`, `app_rollback`, `app_promote`, `app_restart`, `app_stop`,
   `app_env_set` (senhas inclusive), `database_create`, `bucket_create`
   (vazio ou copiado de outro S3), `bucket_import` (copia de outro S3 pra um bucket que ja existe),
+  `bucket_export` (copia de um bucket do cais pra outro S3, ex: Cloudflare R2),
   `app_link_database`/`app_unlink_database`, `app_link_bucket`/`app_unlink_bucket`,
   `database_execute` (INSERT, UPDATE, DELETE num database),
   `nginx_publish` (migracao atras do nginx: leva um dominio
@@ -118,6 +119,15 @@ de um database do cais, uma instrucao por chamada:
   que ja existe: os arquivos dele ficam e o de mesmo caminho e trocado pelo
   da origem (por isso e marcado como destrutivo). Se falha no meio, repetir
   copia so o que falta. O andamento aparece no `status` (`import`);
+- `bucket_export` e o caminho inverso: copia de um bucket do cais pra um
+  bucket de outro S3 (`destination`, no mesmo formato; no R2,
+  `https://chave:segredo@<account_id>.r2.cloudflarestorage.com/<bucket>?region=auto`).
+  O bucket de destino ja tem que existir. Mesmo comportamento do import: o
+  bucket do cais so e lido, no destino nada e apagado, o de mesmo caminho e
+  trocado so quando mudou, e repetir depois de uma falha copia so o que
+  falta. Devolve `files` e `bytes` (compare com o `size` do `buckets_list`).
+  No R2, o rclone usa o provedor Cloudflare: path-style, regiao `auto` e
+  multipart (partes iguais) nos arquivos grandes;
 - a origem so e lida, nunca muda, e a chave dela nao fica no cais (vai pelo
   stdin pro rclone, nunca pro log nem pra linha de comando); os nomes dos
   arquivos tambem nao vao pro log. Apagar arquivo nao existe no MCP.

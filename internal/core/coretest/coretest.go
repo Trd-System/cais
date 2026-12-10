@@ -252,6 +252,9 @@ func (f *Recorder) CreateBucket(_ context.Context, req core.BucketRequest) (core
 func (f *Recorder) ImportBucket(_ context.Context, req core.BucketImportRequest) (core.BucketImport, error) {
 	return ret[core.BucketImport](f, "ImportBucket", req)
 }
+func (f *Recorder) ExportBucket(_ context.Context, req core.BucketExportRequest) (core.BucketExport, error) {
+	return ret[core.BucketExport](f, "ExportBucket", req)
+}
 func (f *Recorder) BucketObjects(_ context.Context, req core.BucketObjectsRequest) (core.BucketObjects, error) {
 	return ret[core.BucketObjects](f, "BucketObjects", req)
 }

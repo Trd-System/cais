@@ -26,7 +26,8 @@ type State struct {
 	Health      Health       `json:"health"`
 	// Hardening e o Preparar VPS e as correcoes da aba Seguranca.
 	Hardening Hardening `json:"hardening"`
-	// Import e a importacao de banco em andamento (nil: nenhuma).
+	// Import e a importacao de banco ou bucket (ou a exportacao de bucket)
+	// em andamento (nil: nenhuma).
 	Import *DBImport `json:"import,omitempty"`
 	// Update e a atualizacao do cais em andamento, ou a que falhou (nil:
 	// nenhuma). A que da certo some com o daemon, que reinicia na versao nova.
@@ -37,13 +38,16 @@ type State struct {
 type DBImport struct {
 	Engine string `json:"engine"`
 	Name   string `json:"name"`
-	// Source e a origem sem a senha (usuario@host:porta/banco).
+	// Source e a origem sem a senha (usuario@host:porta/banco); na
+	// exportacao, o destino.
 	Source    string    `json:"source"`
 	StartedAt time.Time `json:"started_at"`
 	// Bytes e quanto do dump ja foi copiado (no bucket, quanto dos
 	// arquivos), e Files quantos arquivos (so no bucket).
 	Bytes int64 `json:"bytes"`
 	Files int64 `json:"files,omitempty"`
+	// Export: a copia e do bucket do cais pra Source (o destino).
+	Export bool `json:"export,omitempty"`
 }
 
 // Infra e o estado das stacks base, como o docker ve.

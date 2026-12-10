@@ -218,6 +218,12 @@ func TestCLIComandos(t *testing.T) {
 				f.SetOut("ImportBucket", core.BucketImport{Bucket: "fotos", Source: "chave@s3.antigo.com.br/fotos", Files: 3, Bytes: 2048})
 			},
 			calls: []string{"Subscribe", "ImportBucket"}, out: []string{"3 arquivos (2.0 KB) copiados de chave@s3.antigo.com.br/fotos pro bucket fotos"}},
+		{name: "bucket export", args: "bucket export fotos", stdin: "https://chave:segredo@conta.r2.cloudflarestorage.com/fotos?region=auto\n",
+			setup: func(f *coretest.Recorder) {
+				f.SetOut("ExportBucket", core.BucketExport{Bucket: "fotos", Destination: "chave@conta.r2.cloudflarestorage.com/fotos", Files: 3, Bytes: 2048})
+			},
+			calls: []string{"Subscribe", "ExportBucket"}, out: []string{"3 arquivos (2.0 KB) copiados do bucket fotos pra chave@conta.r2.cloudflarestorage.com/fotos"}},
+		{name: "bucket export sem destino", args: "bucket export fotos", code: 1, errOut: []string{"endereco de destino vazio"}, noCalls: true},
 		{name: "bucket import sem origem", args: "bucket import fotos", code: 1, errOut: []string{"endereco de origem vazio"}, noCalls: true},
 		{name: "bucket import sem bucket", args: "bucket import", code: 1, errOut: []string{"uso: cais bucket import"}, noCalls: true},
 		{name: "bucket ls", args: "bucket ls fotos img -r -n 2",

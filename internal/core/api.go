@@ -188,6 +188,9 @@ type API interface {
 	// ImportBucket copia pra um bucket do cais os arquivos de um bucket de
 	// outro S3 (os que ja estao ficam; o de mesmo nome e trocado).
 	ImportBucket(ctx context.Context, req BucketImportRequest) (BucketImport, error)
+	// ExportBucket copia os arquivos de um bucket do cais pra um bucket de
+	// outro S3 (no destino nada e apagado; o de mesmo nome e trocado).
+	ExportBucket(ctx context.Context, req BucketExportRequest) (BucketExport, error)
 	// BucketObjects lista uma pasta de um bucket do cais ou de outro S3.
 	BucketObjects(ctx context.Context, req BucketObjectsRequest) (BucketObjects, error)
 	// ReadBucketObject le o comeco de um arquivo de um bucket do cais ou de

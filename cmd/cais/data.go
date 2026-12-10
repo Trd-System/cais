@@ -31,13 +31,15 @@ func (e *cli) runBucket(args []string) error {
 		return err
 	}
 	switch sub {
-	case "create", "list", "delete", "import", "ls", "cat":
+	case "create", "list", "delete", "import", "export", "ls", "cat":
 	default:
 		return groupError("bucket", sub)
 	}
 	switch {
 	case sub == "import" && len(pos) != 1:
 		return errors.New("uso: cais bucket import <bucket>")
+	case sub == "export" && len(pos) != 1:
+		return errors.New("uso: cais bucket export <bucket>")
 	case sub == "ls" && (*fromSource && len(pos) > 1 || !*fromSource && (len(pos) < 1 || len(pos) > 2)):
 		return errors.New("uso: cais bucket ls <bucket> [pasta] [-r] [-n N]  (ou: cais bucket ls -source [pasta])")
 	case sub == "cat" && (*fromSource && len(pos) != 1 || !*fromSource && len(pos) != 2):
@@ -45,6 +47,14 @@ func (e *cli) runBucket(args []string) error {
 	}
 	// o endereco tem o segredo da origem: nunca por argumento
 	var source string
+	if sub == "export" {
+		if source, err = e.readSecret("Bucket de destino (https://chave:segredo@host:porta/bucket?region=...): "); err != nil {
+			return err
+		}
+		if source == "" {
+			return errors.New("endereco de destino vazio")
+		}
+	}
 	if sub == "import" || *fromSource && (sub == "ls" || sub == "cat") {
 		if source, err = e.readSecret("Bucket de origem (https://chave:segredo@host:porta/bucket): "); err != nil {
 			return err
@@ -107,6 +117,14 @@ func (e *cli) runBucket(args []string) error {
 			return err
 		}
 		fmt.Fprintf(e.out, "%d arquivos (%s) copiados de %s pro bucket %s.\n", res.Files, databases.HumanSize(res.Bytes), res.Source, res.Bucket)
+	case "export":
+		res, err := importingBucket(ctx, e, c, pos[0], func() (core.BucketExport, error) {
+			return c.ExportBucket(ctx, core.BucketExportRequest{Bucket: pos[0], Destination: source})
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(e.out, "%d arquivos (%s) copiados do bucket %s pra %s.\n", res.Files, databases.HumanSize(res.Bytes), res.Bucket, res.Destination)
 	case "ls":
 		req := core.BucketObjectsRequest{Source: source, Recursive: *recursive, MaxItems: *limit}
 		if *fromSource {
@@ -410,7 +428,11 @@ func importingBucket[T any](ctx context.Context, e *cli, c daemonAPI, name strin
 				continue
 			}
 			if shown < 0 {
-				fmt.Fprintf(e.out, "Copiando de %s...\n", im.Source)
+				if im.Export {
+					fmt.Fprintf(e.out, "Copiando pra %s...\n", im.Source)
+				} else {
+					fmt.Fprintf(e.out, "Copiando de %s...\n", im.Source)
+				}
 				shown = 0
 			}
 			if im.Bytes > shown && time.Since(last) >= 3*time.Second {

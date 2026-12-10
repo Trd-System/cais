@@ -182,6 +182,29 @@ http://minioadmin:segredo@meu-minio-1:9000/fotos?region=sa-east-1
   anonima) e CORS. Se o navegador envia direto pro bucket (URL assinada de
   PUT), configure o CORS com a chave do bucket, que e dona dele.
 
+### Exportar pra outro S3 (ex: Cloudflare R2)
+
+O inverso do import: leva os arquivos de um bucket do cais pra um bucket de
+outro S3, ja criado no painel do provedor (pede o endereco, sem eco):
+
+```sh
+cais bucket export sinalronda
+```
+
+```
+https://chave:segredo@<account_id>.r2.cloudflarestorage.com/<bucket>?region=auto
+```
+
+- No R2, a chave e o segredo sao os de um token de API S3 com escrita no
+  bucket. O rclone usa o provedor Cloudflare: path-style, regiao `auto` e
+  arquivos grandes em multipart com partes iguais.
+- O bucket do cais so e lido. No destino nada e apagado: o arquivo com o
+  mesmo caminho e trocado so quando mudou, e o igual e pulado. Se a copia
+  falha no meio, rodar de novo copia so o que falta.
+- O fim mostra os arquivos e os bytes copiados; compare com o espaco do
+  `cais bucket list` e confira o destino com `cais bucket ls -source`.
+- Pelo MCP: `bucket_export`.
+
 ### Ver os arquivos
 
 Pra conferir a origem antes de importar, ou o bucket depois:

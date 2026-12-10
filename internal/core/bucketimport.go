@@ -15,18 +15,26 @@ import (
 )
 
 // importBucket copia todos os arquivos do bucket de origem pro bucket name
-// do Garage (ja criado, vazio, com a chave key): um container de uma vez
-// com o rclone, na rede do Garage e, se a origem e um container desta VPS
-// (pelo nome), nas redes dele. Devolve os arquivos e os bytes copiados.
+// do Garage (com a chave key). Devolve os arquivos e os bytes copiados.
 func (c *Core) importBucket(ctx context.Context, name string, key buckets.Key, src buckets.Source) (int64, int64, error) {
-	opts, err := c.rcloneOptions(ctx, &src)
+	return c.copyBucket(ctx, name, key, src, false)
+}
+
+// copyBucket copia entre o bucket name do Garage (com a chave key) e o de
+// outro S3 (remote): dele pro Garage, ou com export do Garage pra ele. Um
+// container de uma vez com o rclone, na rede do Garage e, se remote e um
+// container desta VPS (pelo nome), nas redes dele. Devolve os arquivos e os
+// bytes copiados.
+func (c *Core) copyBucket(ctx context.Context, name string, key buckets.Key, remote buckets.Source, export bool) (int64, int64, error) {
+	opts, err := c.rcloneOptions(ctx, &remote)
 	if err != nil {
 		return 0, 0, err
 	}
+	src := remote
 
 	var files, bytes atomic.Int64
 	c.update(func(s *State) {
-		s.Import = &DBImport{Engine: "garage", Name: name, Source: src.String(), StartedAt: c.deps.Now()}
+		s.Import = &DBImport{Engine: "garage", Name: name, Source: src.String(), Export: export, StartedAt: c.deps.Now()}
 	})
 	defer c.update(func(s *State) { s.Import = nil })
 	stop := make(chan struct{})
@@ -75,14 +83,21 @@ func (c *Core) importBucket(ctx context.Context, name string, key buckets.Key, s
 		}
 		_, _ = io.Copy(io.Discard, pr)
 	}()
-	stdin := strings.NewReader(src.AccessKey + "\n" + src.SecretKey + "\n" + key.ID + "\n" + key.Secret + "\n")
-	err = c.deps.RunContainer(ctx, opts, stdin, pw, buckets.CopyCommand(src, name)...)
+	remoteKeys, garageKeys := src.AccessKey+"\n"+src.SecretKey+"\n", key.ID+"\n"+key.Secret+"\n"
+	stdin, cmd := remoteKeys+garageKeys, buckets.CopyCommand(src.Target(), buckets.GarageTarget(name))
+	if export {
+		stdin, cmd = garageKeys+remoteKeys, buckets.CopyCommand(buckets.GarageTarget(name), src.Target())
+	}
+	err = c.deps.RunContainer(ctx, opts, strings.NewReader(stdin), pw, cmd...)
 	pw.Close()
 	<-done
 	if err != nil {
 		msg := err.Error()
 		if len(errs) > 0 {
 			msg = strings.Join(errs, "\n")
+		}
+		if export {
+			return 0, 0, fmt.Errorf("copiando pra %s: %s%s", src, msg, bucketDestinationHint(msg))
 		}
 		return 0, 0, fmt.Errorf("copiando de %s: %s%s", src, msg, bucketSourceHint(msg))
 	}
@@ -145,6 +160,23 @@ func bucketSourceHint(msg string) string {
 		return "\n\no bucket nao existe na origem: confira o nome no fim do endereco"
 	case strings.Contains(m, "no such host") || strings.Contains(m, "connection refused") || strings.Contains(m, "timeout"):
 		return "\n\nnao alcancei a origem: confira o endereco (container desta VPS: o nome dele e a porta interna, ex: http://minio:9000)"
+	}
+	return ""
+}
+
+// bucketDestinationHint explica os erros mais comuns ao gravar no destino
+// de uma exportacao.
+func bucketDestinationHint(msg string) string {
+	m := strings.ToLower(msg)
+	switch {
+	case strings.Contains(m, "invalidaccesskeyid") || strings.Contains(m, "signaturedoesnotmatch") || strings.Contains(m, "accessdenied") || strings.Contains(m, "403"):
+		return "\n\nchave ou segredo do destino recusados (ou sem permissao de escrita no bucket)"
+	case strings.Contains(m, "authorizationheadermalformed") || strings.Contains(m, "region"):
+		return "\n\no destino usa outra regiao: informe no fim do endereco, ex: ?region=auto (R2)"
+	case strings.Contains(m, "nosuchbucket"):
+		return "\n\no bucket nao existe no destino: crie no painel do provedor (a exportacao nao cria bucket) e confira o nome no fim do endereco"
+	case strings.Contains(m, "no such host") || strings.Contains(m, "connection refused") || strings.Contains(m, "timeout"):
+		return "\n\nnao alcancei o destino: confira o endereco (R2: https://<account_id>.r2.cloudflarestorage.com/<bucket>?region=auto)"
 	}
 	return ""
 }

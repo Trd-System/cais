@@ -141,3 +141,53 @@ func TestLerArquivoDoBucket(t *testing.T) {
 		t.Errorf("nao existe: %v", err)
 	}
 }
+
+func TestExportarBucket(t *testing.T) {
+	c, f, calls := newBucketImportCore(t)
+	ctx := context.Background()
+	if _, err := c.CreateBucket(ctx, BucketRequest{Name: "sinalronda"}); err != nil {
+		t.Fatal(err)
+	}
+	dst := "https://chave:segredo@conta.r2.cloudflarestorage.com/sinalronda?region=auto"
+	res, err := c.ExportBucket(ctx, BucketExportRequest{Bucket: "sinalronda", Destination: dst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Files != 3 || res.Bytes != 2048 || res.Destination != "chave@conta.r2.cloudflarestorage.com/sinalronda" {
+		t.Errorf("resultado %+v", res)
+	}
+	// do Garage pro R2: a chave do Garage primeiro, a do destino depois
+	if len(f.stdin) != 1 || f.stdin[0] != "GK5d0e\n6c9b79\nchave\nsegredo\n" {
+		t.Errorf("stdin %q", f.stdin)
+	}
+	want := []string{"sh", "http://garage:3900", "garage", "sinalronda", "https://conta.r2.cloudflarestorage.com", "auto", "sinalronda", "Other", "Cloudflare"}
+	if got := f.args[0][2:]; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("args %v", got)
+	}
+	if args := strings.Join(f.args[0], " "); strings.Contains(args, "segredo") || strings.Contains(args, "6c9b79") {
+		t.Errorf("segredo na linha de comando: %s", args)
+	}
+
+	// falha: nada e apagado, nem aqui nem la; o erro fala do destino
+	f.fail = true
+	_, err = c.ExportBucket(ctx, BucketExportRequest{Bucket: "sinalronda", Destination: dst})
+	if err == nil || !strings.Contains(err.Error(), "copiando pra chave@conta.r2") || !strings.Contains(err.Error(), "chave ou segredo do destino") || strings.Contains(err.Error(), "segredo@") {
+		t.Fatalf("erro: %v", err)
+	}
+	if got := strings.Join(*calls, "|"); strings.Contains(got, "delete") || len(f.args) != 2 {
+		t.Errorf("apagou algo: %s %v", got, f.args)
+	}
+
+	for _, req := range []BucketExportRequest{
+		{Bucket: "sinalronda"},
+		{Bucket: "nao-existe", Destination: dst},
+		{Bucket: "sinalronda", Destination: "http://a:b@garage:3900/outro"},
+		{Bucket: "sinalronda", Destination: "https://conta.r2.cloudflarestorage.com/x"},
+	} {
+		if _, err := c.ExportBucket(ctx, req); err == nil {
+			t.Errorf("aceitou %+v", req)
+		} else if strings.Contains(err.Error(), "origem") {
+			t.Errorf("erro fala de origem: %v", err)
+		}
+	}
+}

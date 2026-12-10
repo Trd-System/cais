@@ -83,7 +83,7 @@ export RCLONE_CONFIG_G_REGION=garage RCLONE_CONFIG_G_ACCESS_KEY_ID=GKteste RCLON
 		}
 	}()
 	stdin := strings.NewReader("origem\n" + segredo + "\nGKteste\nsegredo-do-garage\n")
-	err = docker.RunStream(ctx, docker.RunOptions{Image: CopyImage, Entrypoint: "sh", Networks: []string{net}}, stdin, pw, CopyCommand(src, "fotos-novo")...)
+	err = docker.RunStream(ctx, docker.RunOptions{Image: CopyImage, Entrypoint: "sh", Networks: []string{net}}, stdin, pw, CopyCommand(src.Target(), GarageTarget("fotos-novo"))...)
 	pw.Close()
 	<-done
 	if err != nil {
@@ -95,6 +95,38 @@ export RCLONE_CONFIG_G_REGION=garage RCLONE_CONFIG_G_ACCESS_KEY_ID=GKteste RCLON
 	out, _ := rcl("rclone cat g:fotos-novo/pasta/2.txt")
 	if !strings.Contains(out, "arquivo 2") {
 		t.Errorf("arquivo copiado: %q", out)
+	}
+
+	// exportacao: do Garage pra origem, de volta; o que mudou la e trocado,
+	// o que so existe la fica, e o igual e pulado
+	if _, err := rcl("echo novo | rclone rcat g:fotos-novo/pasta/novo.txt && echo mudou | rclone rcat g:fotos-novo/pasta/1.txt && echo so-la | rclone rcat o:fotos/so-la.txt"); err != nil {
+		t.Fatal(err)
+	}
+	pr, pw = io.Pipe()
+	last = CopyStats{}
+	done = make(chan struct{})
+	go func() {
+		defer close(done)
+		sc := bufio.NewScanner(pr)
+		for sc.Scan() {
+			if l, ok := ParseCopyLog(sc.Text()); ok && l.Stats != nil {
+				last = *l.Stats
+			}
+		}
+	}()
+	stdin = strings.NewReader("GKteste\nsegredo-do-garage\norigem\n" + segredo + "\n")
+	err = docker.RunStream(ctx, docker.RunOptions{Image: CopyImage, Entrypoint: "sh", Networks: []string{net}}, stdin, pw, CopyCommand(GarageTarget("fotos-novo"), src.Target())...)
+	pw.Close()
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last.Transfers != 2 {
+		t.Errorf("exportacao: %+v (esperava so o novo e o que mudou)", last)
+	}
+	out, _ = rcl("for f in pasta/novo.txt pasta/1.txt so-la.txt; do rclone cat o:fotos/$f; done")
+	if !strings.Contains(out, "novo") || !strings.Contains(out, "mudou") || !strings.Contains(out, "so-la") {
+		t.Errorf("exportado: %q", out)
 	}
 
 	// limpeza (importacao que falhou): o bucket fica vazio

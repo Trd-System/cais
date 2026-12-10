@@ -370,6 +370,7 @@ var handlers = map[string]handler{
 	}),
 	MethodBucketCreate:  call(core.API.CreateBucket),
 	MethodBucketImport:  call(core.API.ImportBucket),
+	MethodBucketExport:  call(core.API.ExportBucket),
 	MethodBucketObjects: call(core.API.BucketObjects),
 	MethodBucketRead:    call(core.API.ReadBucketObject),
 	MethodBucketDelete: do(func(a core.API, ctx context.Context, p bucketParams) error {

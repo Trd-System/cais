@@ -69,6 +69,7 @@ Buckets (no Garage da infra):
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket import <bucket>        copia pro bucket os arquivos de um bucket de outro S3
+  cais bucket export <bucket>        copia os arquivos do bucket pra um bucket de outro S3 (ex: R2)
   cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
                                      arquivos de uma pasta do bucket (do cais ou de outro S3)
   cais bucket cat <bucket> <arquivo> [-max N] [-source]
@@ -207,6 +208,7 @@ Buckets (no Garage da infra):
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket import <bucket>        copia pro bucket os arquivos de um bucket de outro S3
+  cais bucket export <bucket>        copia os arquivos do bucket pra um bucket de outro S3 (ex: R2)
   cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
                                      arquivos de uma pasta do bucket (do cais ou de outro S3)
   cais bucket cat <bucket> <arquivo> [-max N] [-source]
@@ -942,6 +944,7 @@ Buckets (no Garage da infra):
                                      bucket e uma chave so dele (guardada no cais)
   cais bucket list                   buckets criados pelo cais: variaveis, espaco e app
   cais bucket import <bucket>        copia pro bucket os arquivos de um bucket de outro S3
+  cais bucket export <bucket>        copia os arquivos do bucket pra um bucket de outro S3 (ex: R2)
   cais bucket ls <bucket> [pasta] [-r] [-n N] [-source]
                                      arquivos de uma pasta do bucket (do cais ou de outro S3)
   cais bucket cat <bucket> <arquivo> [-max N] [-source]
@@ -1000,6 +1003,27 @@ fica: rodar de novo copia so o que falta.
 Exemplos:
   cais bucket import portal-fotos
   echo "$ORIGEM" | cais bucket import portal-fotos   # endereco pelo stdin
+
+O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
+
+===== cais bucket export -h
+Uso: cais bucket export <bucket>
+
+Copia os arquivos do bucket pra um bucket de outro S3 (ex: R2).
+
+O inverso do import: copia todos os arquivos de um bucket do cais pra um
+bucket de outro S3 (pede o endereco sem eco, no mesmo formato:
+https://chave:segredo@host:porta/bucket?region=...). O bucket do cais so e
+lido. O bucket de destino ja tem que existir. La, nada e apagado; um
+arquivo com o mesmo caminho e trocado (quando muda). Se a copia falha no
+meio, o que foi fica: rodar de novo copia so o que falta.
+
+Cloudflare R2: https://chave:segredo@<account_id>.r2.cloudflarestorage.com/<bucket>?region=auto
+(a chave e o segredo sao os do token de API S3 do R2).
+
+Exemplos:
+  cais bucket export sinalronda
+  cais bucket ls -source        # confere o destino depois
 
 O socket padrao e /run/cais/cais.sock (ou a variavel CAIS_SOCKET); todo comando aceita --socket.
 

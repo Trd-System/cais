@@ -75,6 +75,7 @@ const (
 	MethodBucketCreate     = "bucket.create"  // params: core.BucketRequest
 	MethodBuckets          = "bucket.list"
 	MethodBucketImport     = "bucket.import"     // params: core.BucketImportRequest
+	MethodBucketExport     = "bucket.export"     // params: core.BucketExportRequest
 	MethodBucketObjects    = "bucket.objects"    // params: core.BucketObjectsRequest
 	MethodBucketRead       = "bucket.read"       // params: core.BucketReadRequest
 	MethodBucketDelete     = "bucket.delete"     // params: bucketParams

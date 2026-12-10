@@ -454,6 +454,20 @@ fica: rodar de novo copia so o que falta.
 Exemplos:
   cais bucket import portal-fotos
   echo "$ORIGEM" | cais bucket import portal-fotos   # endereco pelo stdin`},
+		{name: "bucket export", usage: "bucket export <bucket>", short: "copia os arquivos do bucket pra um bucket de outro S3 (ex: R2)", long: `
+O inverso do import: copia todos os arquivos de um bucket do cais pra um
+bucket de outro S3 (pede o endereco sem eco, no mesmo formato:
+https://chave:segredo@host:porta/bucket?region=...). O bucket do cais so e
+lido. O bucket de destino ja tem que existir. La, nada e apagado; um
+arquivo com o mesmo caminho e trocado (quando muda). Se a copia falha no
+meio, o que foi fica: rodar de novo copia so o que falta.
+
+Cloudflare R2: https://chave:segredo@<account_id>.r2.cloudflarestorage.com/<bucket>?region=auto
+(a chave e o segredo sao os do token de API S3 do R2).
+
+Exemplos:
+  cais bucket export sinalronda
+  cais bucket ls -source        # confere o destino depois`},
 		{name: "bucket ls", usage: "bucket ls <bucket> [pasta] [-r] [-n N] [-source]", short: "arquivos de uma pasta do bucket (do cais ou de outro S3)", long: `
 Lista uma pasta do bucket: tamanho, data e caminho de cada arquivo, e as
 subpastas (terminadas em /). Com -source, le um bucket de outro S3 (pede o
