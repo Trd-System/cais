@@ -4,6 +4,7 @@ package fsx
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // WriteAtomic grava data em path de forma atomica: escreve num temporario
@@ -57,8 +58,12 @@ func Remove(path string) error {
 	return SyncDir(filepath.Dir(path))
 }
 
-// SyncDir grava no disco as entradas da pasta (criacao, rename, remocao).
+// SyncDir grava no disco as entradas da pasta (criacao, rename, remocao). O
+// Windows nao faz fsync de pasta (acesso negado): la, nao faz nada.
 func SyncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 	d, err := os.Open(dir)
 	if err != nil {
 		return err

@@ -9,6 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/trdSystemDev/cais/internal/core"
@@ -114,7 +117,7 @@ func (e *cli) updateProgress(socket string) *core.UpdateProgress {
 	return st.Update
 }
 
-// releasesURL e de onde vem o install.sh (o mesmo repositorio do
+// releasesURL e de onde vem o instalador (o mesmo repositorio do
 // Verificar/Atualizar); CAIS_RELEASE_URL troca, como no install.sh.
 func releasesURL() string {
 	return cmpOr(os.Getenv("CAIS_RELEASE_URL"), "https://github.com/Trd-System/cais/releases")
@@ -122,7 +125,8 @@ func releasesURL() string {
 
 // updateBinary e o cais update sem o daemon (o seu computador, ou uma VPS
 // so com o binario, como a do cofre): roda o install.sh do release com
-// --client, que baixa, confere o SHA-256 e troca este binario no lugar.
+// --client (no Windows, o install.ps1), que baixa, confere o SHA-256 e troca
+// este binario no lugar.
 func (e *cli) updateBinary(want string) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -133,6 +137,9 @@ func (e *cli) updateBinary(want string) error {
 	}
 	dir := filepath.Dir(exe)
 	if !writableDir(dir) {
+		if runtime.GOOS == "windows" {
+			return fmt.Errorf("sem permissao de escrita em %s, onde esta o cais.exe: abra o PowerShell como administrador e rode cais update", dir)
+		}
 		return fmt.Errorf("sem o daemon, o cais update troca o binario em %s, e la voce nao tem permissao de escrita: rode com sudo (sudo cais update)", dir)
 	}
 	fmt.Fprintf(e.out, "Sem o daemon aqui: atualizando so o binario (%s, hoje na %s).\n", exe, version)
@@ -155,22 +162,40 @@ func writableDir(dir string) bool {
 	return true
 }
 
-// runInstallClient baixa o install.sh do release pedido (vazio: o mais
-// novo) e roda com --client e CAIS_BIN_DIR=dir.
-func runInstallClient(want, dir string, out, errw io.Writer) error {
-	url := releasesURL() + "/latest/download/install.sh"
+// clientInstaller e o instalador do computador em cada sistema: o nome do
+// arquivo no release e o comando que roda a copia baixada em path.
+func clientInstaller(goos, path, want string) (name string, command []string) {
+	if goos == "windows" {
+		command = []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path}
+		if want != "" {
+			command = append(command, "-Version", want)
+		}
+		return "install.ps1", command
+	}
+	command = []string{"sh", path, "--client"}
 	if want != "" {
-		url = releasesURL() + "/download/" + want + "/install.sh"
+		command = append(command, "--version", want)
+	}
+	return "install.sh", command
+}
+
+// runInstallClient baixa o instalador do release pedido (vazio: o mais
+// novo) e roda com CAIS_BIN_DIR=dir.
+func runInstallClient(want, dir string, out, errw io.Writer) error {
+	name, _ := clientInstaller(runtime.GOOS, "", want)
+	url := releasesURL() + "/latest/download/" + name
+	if want != "" {
+		url = releasesURL() + "/download/" + want + "/" + name
 	}
 	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Get(url)
 	if err != nil {
-		return fmt.Errorf("baixando o install.sh: %w", err)
+		return fmt.Errorf("baixando o %s: %w", name, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("baixando o install.sh de %s: %s (confira se ha release publicado com essa versao)", url, resp.Status)
+		return fmt.Errorf("baixando o %s de %s: %s (confira se ha release publicado com essa versao)", name, url, resp.Status)
 	}
-	tmp, err := os.CreateTemp("", "cais-install-*.sh")
+	tmp, err := os.CreateTemp("", "cais-install-*"+filepath.Ext(name))
 	if err != nil {
 		return err
 	}
@@ -180,17 +205,21 @@ func runInstallClient(want, dir string, out, errw io.Writer) error {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("baixando o install.sh: %w", err)
+		return fmt.Errorf("baixando o %s: %w", name, err)
 	}
-	args := []string{tmp.Name(), "--client"}
-	if want != "" {
-		args = append(args, "--version", want)
-	}
-	cmd := exec.Command("sh", args...)
-	cmd.Env = append(os.Environ(), "CAIS_BIN_DIR="+dir)
+	_, command := clientInstaller(runtime.GOOS, tmp.Name(), want)
+	cmd := exec.Command(command[0], command[1:]...)
+	// o PSModulePath do PowerShell 7 faz o powershell.exe (5.1) carregar os
+	// modulos errados; sem ele, usa os seus. O CAIS_VERSION da janela nao
+	// decide a versao: quem decide e o -version
+	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
+		k, _, _ := strings.Cut(v, "=")
+		return strings.EqualFold(k, "PSModulePath") || strings.EqualFold(k, "CAIS_VERSION")
+	})
+	cmd.Env = append(env, "CAIS_BIN_DIR="+dir)
 	cmd.Stdout, cmd.Stderr = out, errw
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("o install.sh falhou (o binario continua o de antes): %w", err)
+		return fmt.Errorf("o %s falhou (o binario continua o de antes): %w", name, err)
 	}
 	return nil
 }

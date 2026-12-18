@@ -1,7 +1,8 @@
 # Release do cais: a cada tag v* (git tag v0.3.0 && git push origin v0.3.0,
 # ou make release V=v0.3.0) roda os testes, compila os binarios linux
-# amd64/arm64 (a VPS) e darwin amd64/arm64 (o cliente no Mac) e publica o
-# release com eles, o SHA256SUMS e o install.sh.
+# amd64/arm64 (a VPS), darwin e windows amd64/arm64 (o cliente no Mac e no
+# Windows) e publica o release com eles, o SHA256SUMS, o install.sh e o
+# install.ps1.
 # O install.sh pelo curl baixa daqui (o mais novo, ou --version vX.Y.Z).
 name: release
 
@@ -41,7 +42,7 @@ jobs:
           # o release sai com o Go do toolchain do go.mod (o mesmo do PC):
           # outro Go daria outro binario
           want=$(sed -n 's/^toolchain //p' go.mod)
-          bins="cais-linux-amd64 cais-linux-arm64 cais-darwin-amd64 cais-darwin-arm64"
+          bins="cais-linux-amd64 cais-linux-arm64 cais-darwin-amd64 cais-darwin-arm64 cais-windows-amd64.exe cais-windows-arm64.exe"
           for f in $bins; do
             go version "dist/$f" | grep -q ": $want\$" || { echo "::error::$f nao foi compilado com $want"; exit 1; }
           done
@@ -56,5 +57,6 @@ jobs:
           pre=
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" \
-            dist/cais-linux-amd64 dist/cais-linux-arm64 dist/cais-darwin-amd64 dist/cais-darwin-arm64 dist/SHA256SUMS install.sh \
+            dist/cais-linux-amd64 dist/cais-linux-arm64 dist/cais-darwin-amd64 dist/cais-darwin-arm64 \
+            dist/cais-windows-amd64.exe dist/cais-windows-arm64.exe dist/SHA256SUMS install.sh install.ps1 \
             --title "cais $GITHUB_REF_NAME" --generate-notes --verify-tag $pre

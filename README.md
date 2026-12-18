@@ -54,6 +54,12 @@ No seu computador, so se for administrar varias VPS (um MCP pra todas,
 curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.sh | sh -s -- --client
 ```
 
+No Windows 10 ou 11, no PowerShell (sem administrador):
+
+```powershell
+irm https://github.com/Trd-System/cais/releases/latest/download/install.ps1 | iex
+```
+
 VPS nova, so com o root (Hostinger e afins)? Instale e prepare de uma vez,
 como root:
 

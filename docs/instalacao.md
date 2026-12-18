@@ -2,7 +2,8 @@
 
 Como instalar, atualizar e remover o cais. O caminho rapido esta no [README](../README.md#instalar).
 
-O cais vai em dois lugares, com o mesmo `install.sh`:
+O cais vai em dois lugares, com o mesmo `install.sh` (no Windows, o
+[`install.ps1`](#no-windows)):
 
 | Onde | Comando | O que fica |
 |---|---|---|
@@ -64,7 +65,7 @@ Depois da instalacao, numa VPS nova: `cais host harden -user deploy`
 
 ## No seu computador (varias VPS)
 
-Linux ou macOS (Intel ou Apple Silicon; no Windows, pelo WSL), sem sudo:
+Linux ou macOS (Intel ou Apple Silicon), sem sudo; o Windows esta [logo abaixo](#no-windows):
 
 ```sh
 curl -fsSL https://github.com/Trd-System/cais/releases/latest/download/install.sh | sh -s -- --client
@@ -77,6 +78,40 @@ novo): sem o daemon, ele roda o install.sh com `--client` na pasta do
 binario. Deixe o cais do computador na mesma versao das VPS, ou mais novo
 (as ferramentas do MCP de varias VPS vem dele). Pra remover, apague o `~/.local/bin/cais` e o
 `~/.config/cais/remotes.yaml`.
+
+### No Windows
+
+Windows 10 ou 11 (amd64 ou arm64), no PowerShell, sem administrador:
+
+```powershell
+irm https://github.com/Trd-System/cais/releases/latest/download/install.ps1 | iex
+```
+
+Baixa o `cais.exe`, confere o SHA-256 e poe em
+`%LOCALAPPDATA%\Programs\cais`, que entra no PATH do usuario. Com
+`$env:CAIS_BIN_DIR`, vai pra outra pasta (e o PATH fica como esta); com
+`$env:CAIS_VERSION = "v0.9.0"`, instala essa versao. `cais update` atualiza. A
+lista de VPS fica em `%AppData%\cais\remotes.yaml`. Pra remover, apague as duas
+pastas.
+
+O cais usa o `ssh` do Windows (Recursos opcionais > Cliente OpenSSH, em geral
+ja instalado). Cada pessoa usa a propria chave:
+
+```powershell
+ssh-keygen -t ed25519                          # cria a chave
+Get-Content $HOME\.ssh\id_ed25519.pub          # a parte publica, pra cadastrar na VPS
+ssh cais@vps                                   # a primeira vez aceita a chave do servidor
+cais remote add prod cais@vps
+cais -r prod
+```
+
+Quem entra como `cais` controla a VPS inteira. Com senha na chave, o MCP
+precisa dela no `ssh-agent`: num PowerShell de administrador,
+`Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent`, e
+depois `ssh-add` na sua janela. O `cais.exe` nao tem assinatura digital: baixado
+pelo navegador, o Windows pode avisar ao abrir.
+
+### As VPS
 
 Depois, as VPS e o MCP: ver [MCP](mcp.md#varias-vps-num-mcp-so).
 

@@ -100,8 +100,9 @@ Pelo daemon, nao precisa de sudo: do seu computador, ssh cais@vps update.
 
 Sem o daemon (o seu computador, ou uma VPS so com o binario, instalado com
 --client), troca so o binario: roda o install.sh do release com --client na
-pasta onde ele esta, que confere o SHA-256 antes de trocar. Pasta sem
-permissao de escrita (ex: /usr/local/bin): sudo cais update.
+pasta onde ele esta (no Windows, o install.ps1), que confere o SHA-256 antes
+de trocar. Pasta sem permissao de escrita (ex: /usr/local/bin): sudo cais
+update.
 
 Flags:
   -version tag   um release especifico (ex: v0.5.3); serve pra voltar de versao
@@ -116,9 +117,9 @@ Exemplos:
 	{title: "Varias VPS (no seu computador; cada uma pelo ssh):", group: "remote", cmds: []command{
 		{name: "remote add", usage: "remote add NOME DESTINO", short: "poe a VPS na lista deste computador (cais -r e o MCP)", long: `
 A lista fica em ~/.config/cais/remotes.yaml (ou CAIS_REMOTES), so pro seu
-usuario. O mesmo nome troca o destino. Confere na hora: ssh DESTINO cais
-version, sem perguntar nada, como o MCP vai entrar (a chave no ssh-agent e a
-chave do host ja aceita).
+usuario; no Windows, em %AppData%\cais\remotes.yaml. O mesmo nome troca o
+destino. Confere na hora: ssh DESTINO cais version, sem perguntar nada, como
+o MCP vai entrar (a chave no ssh-agent e a chave do host ja aceita).
 
 Depois:
   cais -r NOME                 a TUI da VPS

@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"sync"
 	"sync/atomic"
-	"syscall"
 
 	"github.com/trdSystemDev/cais/internal/apps"
 	"github.com/trdSystemDev/cais/internal/core"
@@ -548,5 +547,5 @@ func (s *server) shell(c *conn, m message) {
 	b, _ := json.Marshal(message{JSONRPC: "2.0", ID: m.ID, Result: json.RawMessage(`{"ok":true}`)})
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	uc.WriteMsgUnix(append(b, '\n'), syscall.UnixRights(int(f.Fd())), nil)
+	writeWithFile(uc, append(b, '\n'), f)
 }

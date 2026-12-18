@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/trdSystemDev/cais/internal/apps"
@@ -612,8 +611,7 @@ func (c *Client) OpenShell(ctx context.Context, req core.ShellRequest) (*os.File
 	}
 	uc.SetReadDeadline(time.Now().Add(time.Minute))
 	buf := make([]byte, 64*1024)
-	oob := make([]byte, syscall.CmsgSpace(4))
-	n, oobn, _, _, err := uc.ReadMsgUnix(buf, oob)
+	n, file, err := readWithFile(uc, buf)
 	if err != nil {
 		return nil, err
 	}
@@ -624,18 +622,7 @@ func (c *Client) OpenShell(ctx context.Context, req core.ShellRequest) (*os.File
 	if m.Error != nil {
 		return nil, m.Error
 	}
-	scms, err := syscall.ParseSocketControlMessage(oob[:oobn])
-	if err != nil || len(scms) == 0 {
-		return nil, errors.New("o daemon nao mandou o terminal")
-	}
-	fds, err := syscall.ParseUnixRights(&scms[0])
-	if err != nil || len(fds) == 0 {
-		return nil, errors.New("o daemon nao mandou o terminal")
-	}
-	for _, fd := range fds[1:] {
-		syscall.Close(fd)
-	}
-	return os.NewFile(uintptr(fds[0]), "pty"), nil
+	return file()
 }
 
 var _ core.DumpRestorer = (*Client)(nil)

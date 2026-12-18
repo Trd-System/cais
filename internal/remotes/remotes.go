@@ -47,7 +47,7 @@ func (r Remote) Validate() error {
 }
 
 // DefaultPath e o arquivo da lista: CAIS_REMOTES, ou remotes.yaml na pasta
-// de config do usuario (~/.config/cais no Linux).
+// de config do usuario (~/.config/cais no Linux, %AppData%\cais no Windows).
 func DefaultPath() (string, error) {
 	if p := os.Getenv("CAIS_REMOTES"); p != "" {
 		return p, nil

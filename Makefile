@@ -10,7 +10,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION) $(GOOGLE_LDFLAGS)
 # do toolchain do go.mod, o mesmo no PC e no GitHub Actions.
 BUILDFLAGS := -trimpath -buildvcs=true
 
-.PHONY: build build-amd64 build-arm64 test test-race lint test-docker release clean dev daemon tui cais
+.PHONY: build build-amd64 build-arm64 build-darwin build-windows test test-race lint test-docker release clean dev daemon tui cais
 
 # Ambiente de teste no PC: socket, config e dados fora de /run, /etc e /var/lib
 DEV_DIR ?= $(HOME)/.local/share/cais-teste
@@ -50,13 +50,18 @@ daemon: cais
 tui: cais
 	$(DEV_ENV) ./cais
 
-build: build-amd64 build-arm64 build-darwin
+build: build-amd64 build-arm64 build-darwin build-windows
 
 # macOS: so o cliente (cais remote, cais -r, cais mcp --remotes) no
 # computador de quem administra; a VPS e Linux
 build-darwin:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build $(BUILDFLAGS) -ldflags "$(LDFLAGS)" -o dist/cais-darwin-amd64 ./cmd/cais
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build $(BUILDFLAGS) -ldflags "$(LDFLAGS)" -o dist/cais-darwin-arm64 ./cmd/cais
+
+# Windows: so o cliente, como no macOS (instalado pelo install.ps1)
+build-windows:
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build $(BUILDFLAGS) -ldflags "$(LDFLAGS)" -o dist/cais-windows-amd64.exe ./cmd/cais
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build $(BUILDFLAGS) -ldflags "$(LDFLAGS)" -o dist/cais-windows-arm64.exe ./cmd/cais
 
 build-amd64:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build $(BUILDFLAGS) -ldflags "$(LDFLAGS)" -o dist/cais-linux-amd64 ./cmd/cais

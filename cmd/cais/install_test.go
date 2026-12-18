@@ -305,3 +305,16 @@ func TestCLIUpdateSemDaemon(t *testing.T) {
 		t.Errorf("saida: %s", tc.out)
 	}
 }
+
+// o instalador do cais update sem daemon, por sistema
+func TestClientInstaller(t *testing.T) {
+	name, cmd := clientInstaller("windows", `C:\tmp\x.ps1`, "v0.9.0")
+	if name != "install.ps1" || cmd[0] != "powershell" || !slices.Equal(cmd[len(cmd)-4:], []string{"-File", `C:\tmp\x.ps1`, "-Version", "v0.9.0"}) {
+		t.Errorf("windows: %s %v", name, cmd)
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		if name, cmd := clientInstaller(goos, "/tmp/x.sh", ""); name != "install.sh" || !slices.Equal(cmd, []string{"sh", "/tmp/x.sh", "--client"}) {
+			t.Errorf("%s: %s %v", goos, name, cmd)
+		}
+	}
+}

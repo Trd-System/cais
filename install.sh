@@ -44,7 +44,8 @@ Opcoes:
                     admin com sudo e as chaves do root, SSH so com chave e sem
                     root, firewall, fail2ban, atualizacoes). Pergunta no
                     terminal; depois confirme de outro terminal
-  --client          no SEU computador (Linux ou macOS), nao na VPS: so o
+  --client          no SEU computador (Linux ou macOS; no
+                    Windows, o install.ps1), nao na VPS: so o
                     binario em ~/.local/bin (ou CAIS_BIN_DIR), sem sudo, sem
                     servico e sem Docker. E o que o cais remote, o cais -r NOME
                     e o cais mcp --remotes (um MCP pra varias VPS) precisam.
@@ -362,7 +363,7 @@ if [ -n "$CLIENT" ]; then
 	[ -z "$GROUP$SSH$HARDEN$UNINSTALL" ] || die "--client e pro seu computador: --group, --ssh, --harden e --uninstall sao da VPS"
 	case $(uname -s) in
 	Linux | Darwin) ;;
-	*) die "--client: so Linux e macOS (no Windows, use o WSL)" ;;
+	*) die "--client: so Linux e macOS (no Windows, no PowerShell: irm $RELEASES/latest/download/install.ps1 | iex)" ;;
 	esac
 	DEST=${CAIS_BIN_DIR:-$HOME/.local/bin}
 	OUT=$(mktemp -d)

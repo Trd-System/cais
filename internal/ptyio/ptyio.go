@@ -6,11 +6,9 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/signal"
 	"syscall"
 
 	"github.com/muesli/cancelreader"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -43,29 +41,7 @@ func Attach(master *os.File, in io.Reader, out io.Writer) error {
 		defer term.Restore(int(f.Fd()), old)
 	}
 
-	resize := func() {
-		if rows, cols := Size(out); rows > 0 {
-			unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: rows, Col: cols})
-		}
-	}
-	resize()
-	winch := make(chan os.Signal, 1)
-	signal.Notify(winch, syscall.SIGWINCH)
-	done := make(chan struct{})
-	defer func() {
-		signal.Stop(winch)
-		close(done)
-	}()
-	go func() {
-		for {
-			select {
-			case <-winch:
-				resize()
-			case <-done:
-				return
-			}
-		}
-	}()
+	defer followSize(master, out)()
 
 	// o leitor do terminal local tem que parar quando o shell sai: senao
 	// ele come a proxima tecla de quem chamou (a TUI)

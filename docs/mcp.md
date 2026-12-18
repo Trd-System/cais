@@ -18,7 +18,8 @@ ele, so no projeto atual). O ssh do MCP nao pergunta nada: entre uma vez com
 ## Varias VPS num MCP so
 
 Com mais de uma VPS, o cais do SEU computador junta todas num MCP so. A lista
-fica em `~/.config/cais/remotes.yaml` (so o seu usuario le):
+fica em `~/.config/cais/remotes.yaml` (no Windows,
+`%AppData%\cais\remotes.yaml`; so o seu usuario le):
 
 ```sh
 cais remote add prod cais@prod.tailnet.ts.net     # confere na hora (ssh ... cais version)

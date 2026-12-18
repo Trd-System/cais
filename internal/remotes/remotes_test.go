@@ -3,6 +3,7 @@ package remotes
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestLista(t *testing.T) {
 	if err := Save(path, list); err != nil {
 		t.Fatal(err)
 	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(path); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("permissao %v", fi.Mode().Perm())
 	}
 	got, err := Load(path)

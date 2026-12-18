@@ -114,6 +114,7 @@ mesmos argumentos, e cada constante do protocolo tem que ter handler.
 | `internal/config` | `/etc/cais/config.yaml` e os caminhos no disco |
 | `internal/host` | seguranca da VPS: checagem (`cais host check`, estado) e preparo (`cais host harden`) |
 | `install.sh` | instalador: baixa o release e traz a unidade do systemd |
+| `install.ps1` | instalador do cliente no Windows (so o binario) |
 | `.github/workflows/` | release a cada tag `v*` |
 | `docs/logo/` | a logo em pixel art: os SVG (`cais-fundo.svg` no README) e o `gen.py`, que gera os SVG e os mapas do `internal/ui/logo` (a mesma figura da TUI) |
 | `docs/` | esta documentacao |
@@ -162,7 +163,7 @@ rode `cais daemon` num terminal e `cais` em outro.
 ## Build e testes
 
 ```sh
-make build         # dist/cais-linux-amd64 e dist/cais-linux-arm64
+make build         # dist/: linux (a VPS), darwin e windows (o cliente)
 make test          # go test ./...
 make test-race     # go test -race ./... (o que o CI roda)
 make lint          # gofmt, go vet, staticcheck e govulncheck
@@ -171,7 +172,8 @@ make dev           # daemon de teste + TUI no PC
 ```
 
 O CI (`.github/workflows/ci.yml`) roda `make lint` e `make test-race` a cada
-push na `main` e em todo pull request. As versoes do staticcheck e do
+push na `main` e em todo pull request, e num Windows os testes do cliente
+(`install.ps1` e a lista de VPS). As versoes do staticcheck e do
 govulncheck ficam fixas no `Makefile`; o go baixa na primeira vez. O
 `make test-docker` fica fora do CI automatico (lento, precisa do docker):
 roda pelo botao "Run workflow" do CI no GitHub.

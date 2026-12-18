@@ -35,6 +35,24 @@ jobs:
       - name: Testes (race)
         run: make test-race
 
+  # o cliente do Windows: compila, grava a lista de VPS e o install.ps1
+  # instala e troca o cais.exe (no PowerShell 5.1, o que vem no Windows)
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./cmd/... ./internal/remotes ./internal/mcpremote ./internal/rpc ./internal/ptyio ./internal/fsx
+
+      - name: Testes do cliente
+        run: go test ./cmd/cais ./internal/remotes -run "Windows|Lista|Valida" -v
+
   docker:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
