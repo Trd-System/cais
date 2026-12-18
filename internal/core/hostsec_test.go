@@ -17,6 +17,7 @@ type hostFake struct {
 	mu        sync.Mutex
 	hardened  bool
 	confirmed bool
+	reverts   bool // o timer do systemd tira a config antes da conferencia
 	fixed     []string
 	opts      host.Options
 }
@@ -50,7 +51,7 @@ func newHostCore(f *hostFake, now *time.Time) *Core {
 		SSHHardened: func() bool {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			return f.hardened
+			return f.hardened && !f.reverts
 		},
 	})
 }
@@ -99,19 +100,18 @@ func TestHardenHostVoltaSozinho(t *testing.T) {
 	rollbackGrace = 0
 	t.Cleanup(func() { rollbackGrace = old })
 	now := time.Now()
-	f := &hostFake{}
+	// ja nasce voltando: mexer nisso depois do HardenHost perderia a corrida
+	// com a conferencia, que roda em paralelo com o fim dele
+	f := &hostFake{reverts: true}
 	c := newHostCore(f, &now)
 	c.deps.RollbackDelay = 50 * time.Millisecond
 	if err := c.HardenHost(context.Background(), HardenRequest{User: "deploy", Password: "12345678"}); err != nil {
 		t.Fatal(err)
 	}
-	f.mu.Lock()
-	f.hardened = false // o timer do systemd tirou a config
-	f.mu.Unlock()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for {
 		st, _ := c.Snapshot(context.Background())
-		if st.Hardening.RolledBack && !st.Hardening.Pending() {
+		if st.Hardening.RolledBack && !st.Hardening.Pending() && !st.Hardening.Confirmed {
 			break
 		}
 		if time.Now().After(deadline) {
