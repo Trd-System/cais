@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -110,6 +112,7 @@ func TestWindowsInstall(t *testing.T) {
 func TestWindowsRemotes(t *testing.T) {
 	t.Setenv("CAIS_REMOTES", filepath.Join(t.TempDir(), "cais", "remotes.yaml"))
 	tc := newTestCLI(nil)
+	tc.ssh = func([]string, io.Reader, io.Writer, io.Writer) error { return errors.New("sem VPS no teste") }
 	if code := tc.run([]string{"remote", "add", "prod", "cais@127.0.0.1"}); code != 0 {
 		t.Fatalf("remote add: %d", code)
 	}
